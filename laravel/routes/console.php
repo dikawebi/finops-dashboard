@@ -20,8 +20,16 @@ Schedule::call(static function (): void {
     if (! is_array($settings) || ! ($settings['enabled'] ?? false)) return;
 
     $now = Carbon::now('Asia/Jakarta');
-    if ($now->format('H:i') < ($settings['run_time'] ?? '01:00')) return;
-    if (($settings['last_run_date'] ?? null) === $now->toDateString()) return;
+    $runTime = $settings['run_time'] ?? '01:00';
+    if ($now->format('H:i') < $runTime) return;
+    $runSlot = $now->toDateString().' '.$runTime;
+    if (($settings['last_run_slot'] ?? null) === $runSlot) return;
+    if (empty($settings['last_run_slot']) && ($settings['last_run_date'] ?? null) === $now->toDateString()) {
+        $legacyRunTime = filled($settings['last_run_at'] ?? null)
+            ? Carbon::parse($settings['last_run_at'])->setTimezone('Asia/Jakarta')->format('H:i')
+            : null;
+        if ($legacyRunTime === $runTime) return;
+    }
 
     $lock = Cache::lock('d365-auto-sync-dispatch-'.$now->toDateString(), 120);
     if (! $lock->get()) return;
@@ -45,6 +53,7 @@ Schedule::call(static function (): void {
 
         $settings['last_run_date'] = $now->toDateString();
         $settings['last_run_at'] = $now->toIso8601String();
+        $settings['last_run_slot'] = $runSlot;
         SystemConfig::put('d365AutoSync', $settings);
     } finally {
         $lock->release();
