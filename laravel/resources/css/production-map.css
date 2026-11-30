@@ -42,6 +42,8 @@
 .production-geography .production-period-delta{font-size:10px;line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .production-geography .production-period-delta.is-positive{color:#ff8585}
 .production-geography .production-period-delta.is-negative{color:#76e0a0}
+.production-geography .production-period-delta.is-good{color:#76e0a0}
+.production-geography .production-period-delta.is-bad{color:#ff8585}
 .production-geography .production-period-delta.is-neutral{color:#c5d2dc}
 .production-geography .overview-detail-card .production-period-delta{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .production-geography .production-route-comparisons{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 7px;padding:0!important;background:transparent!important;font-size:9px;color:#c5d2dc}

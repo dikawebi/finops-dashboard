@@ -57,7 +57,8 @@ export function mountProductionMap(panel, options) {
         if (current == null || previous == null || !Number.isFinite(Number(current)) || !Number.isFinite(Number(previous))) return '';
         const change = Number(current) - Number(previous);
         const percent = Number(previous) ? ` (${(Math.abs(change / Number(previous)) * 100).toFixed(1)}%)` : '';
-        const state = change > 0 ? 'is-positive' : change < 0 ? 'is-negative' : 'is-neutral';
+        const higherIsGood = unit === 'MT';
+        const state = change === 0 ? 'is-neutral' : ((change > 0) === higherIsGood ? 'is-good' : 'is-bad');
         const number = Number(Math.abs(change)).toLocaleString('en-US', { maximumFractionDigits: 2 });
         const value = unit === 'MT' ? `${options.qty(Math.abs(change))} MT` : unit === 'USD/MT' ? `USD ${number} / MT` : number;
         return `<span class="production-period-delta ${state}" title="${label}: ${current} vs ${previous}">${label}: ${Math.abs(change) < 0.005 ? `— Unchanged vs ${options.periodComparison?.label || ''}` : `${change > 0 ? '▲' : '▼'} ${value}${percent} vs ${options.periodComparison?.label || ''}`}</span>`;
@@ -96,7 +97,7 @@ export function mountProductionMap(panel, options) {
             const change = current - previous;
             const delta = document.createElement('span');
             const percent = previous ? ` (${(Math.abs(change / previous) * 100).toFixed(1)}%)` : '';
-            delta.className = `production-period-delta ${change > 0 ? 'is-positive' : change < 0 ? 'is-negative' : 'is-neutral'}`;
+            delta.className = `production-period-delta ${change === 0 ? 'is-neutral' : change > 0 ? 'is-bad' : 'is-good'}`;
             delta.textContent = Math.abs(change) < 0.005
                 ? `— Unchanged vs ${comparison.label}`
                 : `${change > 0 ? '▲' : '▼'} USD ${options.flowRate(Math.abs(change))}${percent} vs ${comparison.label}`;
@@ -126,22 +127,39 @@ export function mountProductionMap(panel, options) {
     };
     const dbRows = options.dbCostSummary?.rows || [];
     const volumeRows = options.dbCostSummary?.entityVolumes || [];
-    const routeRate = (activity, month) => {
-        const costs = dbRows.filter(row => row.activity === activity);
-        const volumes = volumeRows.filter(row => row.activity === activity);
-        if (!costs.length || !volumes.length) return null;
-        const costValues = costs.map(row => row.months?.[month]);
-        const volumeValues = volumes.map(row => row.months?.[month]);
-        if (costValues.some(value => value == null || !Number.isFinite(Number(value))) || volumeValues.some(value => value == null || !Number.isFinite(Number(value)))) return null;
-        const volume = volumeValues.reduce((sum, value) => sum + Number(value), 0);
-        return volume > 0 ? costValues.reduce((sum, value) => sum + Number(value), 0) / volume : null;
+    const routeRate = (activity, selectedPeriod, expectedVolume) => {
+        const months = options.mode === 'ytd'
+            ? Array.from({ length:Number(selectedPeriod.slice(5, 7)) }, (_, index) => `${selectedPeriod.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`)
+            : [selectedPeriod];
+        let totalCost = 0, totalVolume = 0;
+        for (const entity of ['HRS', 'BP', 'SMA']) {
+            const costs = dbRows.filter(row => row.activity === activity && row.entity === entity);
+            const volumes = volumeRows.filter(row => row.activity === activity && row.entity === entity);
+            if (volumes.length > 1) return null;
+            for (const month of months) {
+                const volume = volumes[0]?.months?.[month];
+                const monthlyCosts = costs.map(row => row.months?.[month]);
+                const knownCost = monthlyCosts.filter(Number.isFinite).reduce((sum, value) => sum + value, 0);
+                if (!Number.isFinite(volume)) {
+                    if (Math.abs(knownCost) > 0.000001) return null;
+                    continue;
+                }
+                if (volume < 0 || (volume === 0 && Math.abs(knownCost) > 0.000001)) return null;
+                if (volume === 0) continue;
+                if (!costs.length || monthlyCosts.some(value => !Number.isFinite(value))) return null;
+                totalCost += knownCost;
+                totalVolume += volume;
+            }
+        }
+        if (!(totalVolume > 0) || !Number.isFinite(expectedVolume) || Math.abs(totalVolume - expectedVolume) >= 0.5) return null;
+        return totalCost / totalVolume;
     };
     for (const [key, [metricKey, activity]] of Object.entries(routeMetrics)) {
         const route = routes.querySelector(`[data-overview-route="${key}"]`);
         const currentVolume = options.dbMetrics?.[metricKey]?.value;
         const previousVolume = options.previousDbMetrics?.[metricKey]?.value;
-        const previousRate = options.previousPeriod ? routeRate(activity, options.previousPeriod) : null;
-        const currentRate = routeRate(activity, options.period);
+        const previousRate = options.previousPeriod ? routeRate(activity, options.previousPeriod, previousVolume) : null;
+        const currentRate = routeRate(activity, options.period, currentVolume);
         const volumeDelta = comparisonMarkup('Route volume', currentVolume, previousVolume, 'MT');
         const rateDelta = comparisonMarkup('Route cost per MT', currentRate, previousRate, 'USD/MT');
         if (route && (volumeDelta || rateDelta)) {
