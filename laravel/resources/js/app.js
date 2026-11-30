@@ -162,7 +162,13 @@ async function refreshD365Progress() {
         const payload = await response.json();
         const entities = payload.data?.entities || payload.entities || [];
         const finished = renderD365ProgressPanel(syncState, entities);
-        if (finished && !syncState.finished) { syncState.finished = true; writeD365SyncState(syncState); }
+        if (finished && !syncState.finished) {
+            syncState.finished = true;
+            const shouldRefreshPage = !syncState.autoRefreshed;
+            syncState.autoRefreshed = true;
+            writeD365SyncState(syncState);
+            if (shouldRefreshPage) await render();
+        }
     } catch (error) { console.error(error); }
 }
 function mountD365ProgressMonitor() { if (d365ProgressTimer) clearInterval(d365ProgressTimer); if (!readD365SyncState()) { clearD365ProgressPanel(); return; } refreshD365Progress(); d365ProgressTimer = setInterval(refreshD365Progress, 2000); }
@@ -1424,7 +1430,39 @@ async function integration() {
         return `<span class="sheets-source-status ${css}"><b>${esc(name)} · ${state}</b><span>${esc(item.message || '')}${item.rows ? ` (${qty(item.rows)} rows)` : ''}</span></span>`;
     }).join('');
     $('#googleSheetsPreview').addEventListener('click', async event => { const button = event.currentTarget; const status = $('#googleSheetsSyncStatus'); button.disabled = true; status.textContent = `Reading ${formatPeriod(period)} preview…`; try { const result = await postJson('/api/google-sheets/preview', { period }); status.className = 'integration-note sheets-sync-result'; status.innerHTML = `<strong>Preview · ${esc(formatPeriod(period))}</strong>${renderSheetsSources(result.source_statuses)}<span>${qty(result.rows)} production dates · ${qty(result.details)} activity details · ${qty(result.db_accrual_rows)} DB accrual rows</span>`; } catch (error) { status.className = 'integration-note sheets-sync-result is-error'; status.textContent = error.message; } finally { button.disabled = false; } });
-    $('#googleSheetsSync').addEventListener('click', async event => { const button = event.currentTarget; const status = $('#googleSheetsSyncStatus'); button.disabled = true; status.className = 'integration-note sheets-sync-result'; status.textContent = `Syncing ${formatPeriod(period)}…`; const overlay = document.createElement('div'); overlay.className = 'sheets-sync-overlay'; overlay.setAttribute('role','status'); overlay.setAttribute('aria-live','polite'); overlay.innerHTML = `<div class="sheets-sync-dialog"><i></i><strong>Syncing production data</strong><span>Reading source sheets; applying updates for ${esc(formatPeriod(period))}…</span></div>`; document.body.appendChild(overlay); try { const result = await postJson('/api/google-sheets/sync', { period }); const hasFailure = Object.values(result.source_statuses || {}).some(item => item.status === 'failed'); const hasSuccess = Object.values(result.source_statuses || {}).some(item => item.status === 'success'); status.className = `integration-note sheets-sync-result ${hasFailure || !hasSuccess ? 'is-error' : 'is-success'}`; status.innerHTML = `<strong>${hasFailure ? 'Sync completed with errors' : hasSuccess ? '✓ Sync completed' : 'No source data for this period'}</strong>${renderSheetsSources(result.source_statuses)}<span>${qty(result.rows)} production dates · ${qty(result.details)} activity details · ${qty(result.metrics)} monthly metrics · ${qty(result.db_cost_rows)} monthly cost rows · ${qty(result.db_accrual_rows)} DB accrual rows</span><span>Period: ${esc(formatPeriod(period))} · Completed: ${esc(formatSyncTimestamp(result.synced_at))}</span>`; } catch (error) { status.className = 'integration-note sheets-sync-result is-error'; status.textContent = `Sync failed: ${error.message}`; } finally { overlay.remove(); button.disabled = false; } });
+    $('#googleSheetsSync').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        const status = $('#googleSheetsSyncStatus');
+        button.disabled = true;
+        status.className = 'integration-note sheets-sync-result';
+        status.textContent = `Syncing ${formatPeriod(period)}…`;
+        const overlay = document.createElement('div');
+        overlay.className = 'sheets-sync-overlay';
+        overlay.setAttribute('role', 'status');
+        overlay.setAttribute('aria-live', 'polite');
+        overlay.innerHTML = `<div class="sheets-sync-dialog"><i></i><strong>Syncing production data</strong><span>Reading source sheets; applying updates for ${esc(formatPeriod(period))}…</span></div>`;
+        document.body.appendChild(overlay);
+        let completionClass = 'is-error';
+        let completionMessage = '';
+        try {
+            const result = await postJson('/api/google-sheets/sync', { period });
+            const hasFailure = Object.values(result.source_statuses || {}).some(item => item.status === 'failed');
+            const hasSuccess = Object.values(result.source_statuses || {}).some(item => item.status === 'success');
+            completionClass = hasFailure || !hasSuccess ? 'is-error' : 'is-success';
+            completionMessage = `<strong>${hasFailure ? 'Sync completed with errors' : hasSuccess ? '✓ Sync completed' : 'No source data for this period'}</strong>${renderSheetsSources(result.source_statuses)}<span>${qty(result.rows)} production dates · ${qty(result.details)} activity details · ${qty(result.metrics)} monthly metrics · ${qty(result.db_cost_rows)} monthly cost rows · ${qty(result.db_accrual_rows)} DB accrual rows</span><span>Period: ${esc(formatPeriod(period))} · Completed: ${esc(formatSyncTimestamp(result.synced_at))}</span>`;
+        } catch (error) {
+            completionMessage = esc(`Sync failed: ${error.message}`);
+        } finally {
+            overlay.remove();
+            button.disabled = false;
+        }
+        await render();
+        const refreshedStatus = $('#googleSheetsSyncStatus');
+        if (refreshedStatus) {
+            refreshedStatus.className = `integration-note sheets-sync-result ${completionClass}`;
+            refreshedStatus.innerHTML = completionMessage;
+        }
+    });
     document.querySelectorAll('.d365-staging-view').forEach(button => button.addEventListener('click', () => viewD365Staging(button.dataset.entity, button.dataset.label)));
     $('#d365SyncAll').addEventListener('click', async event => {
         const button = event.currentTarget;
@@ -1444,7 +1482,7 @@ async function integration() {
                 await refreshD365Progress();
                 return;
             }
-            writeD365SyncState({ period, dateFrom, dateTo, baseline: Object.fromEntries((d365.entities || []).map(item => [item.key, item.last?.updated_at || null])), finished: false });
+            writeD365SyncState({ period, dateFrom, dateTo, baseline: Object.fromEntries((d365.entities || []).map(item => [item.key, item.last?.updated_at || null])), finished: false, autoRefreshed: false });
             mountD365ProgressMonitor();
             button.textContent = 'Queued';
         } catch (error) {
