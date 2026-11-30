@@ -33,7 +33,6 @@ function internalStageBreakdown(inventory, location, period, mode) {
         const actual = waCosts?.[group.totalKey];
         if (!Array.isArray(componentValues) || !Number.isFinite(Number(actual)) || !reconciliation) return null;
         for (const component of componentValues) items.push({ label:component.label, qty:null, amount:component.amountUSD === null ? null : Number(component.amountUSD) });
-        if (Math.abs(Number(reconciliation.differenceUSD)) > 0.01) items.push({ label:`${group.label} — reconciliation difference`, qty:null, amount:Number(reconciliation.differenceUSD) });
     }
     const overhead = stageRows.find(row => row.type === 'cost' && row.source === 'Internal allocation');
     if (!overhead || !Number.isFinite(Number(overhead.valueUSD))) return null;
@@ -335,7 +334,6 @@ function attachMapPopover(panel, map, options) {
                 entry.label,
                 `${entry.qty === null ? '—' : qty(entry.qty)} · ${entry.amount === null ? '—' : `USD ${number(entry.amount)} · ${breakdown.qty ? `USD ${flowRate(entry.amount / breakdown.qty)} / MT available` : '—'}`}`,
             ]);
-            if (Math.abs(breakdown.difference) > 0.01) rows.push(['Unreconciled difference', `USD ${number(breakdown.difference)}`]);
             if (breakdown.missingActivities.length) rows.push(['Missing DB activity rows', breakdown.missingActivities.join(', ')]);
             rows.push(['Total available / WA COGP', `${qty(breakdown.qty)} · USD ${number(breakdown.total)} · ${breakdown.rate === null ? '—' : `USD ${flowRate(breakdown.rate)} / MT`}`]);
             const sections = [{ title: '', rows }];
