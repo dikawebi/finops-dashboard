@@ -56,9 +56,9 @@ export function mountProductionMap(panel, options) {
     const comparisonMarkup = (label, current, previous, unit) => {
         if (current == null || previous == null || !Number.isFinite(Number(current)) || !Number.isFinite(Number(previous))) return '';
         const change = Number(current) - Number(previous);
-        const percent = Number(previous) ? ` (${(Math.abs(change / Number(previous)) * 100).toFixed(1)}%)` : '';
         const higherIsGood = unit === 'MT';
         const state = change === 0 ? 'is-neutral' : ((change > 0) === higherIsGood ? 'is-good' : 'is-bad');
+        const percent = Number(previous) ? ` <span class="production-delta-percent ${state}">(${(Math.abs(change / Number(previous)) * 100).toFixed(1)}%)</span>` : '';
         const number = Number(Math.abs(change)).toLocaleString('en-US', { maximumFractionDigits: 2 });
         const value = unit === 'MT' ? `${options.qty(Math.abs(change))} MT` : unit === 'USD/MT' ? `USD ${number} / MT` : number;
         return `<span class="production-period-delta ${state}" title="${label}: ${current} vs ${previous}">${label}: ${Math.abs(change) < 0.005 ? `— Unchanged vs ${options.periodComparison?.label || ''}` : `${change > 0 ? '▲' : '▼'} ${value}${percent} vs ${options.periodComparison?.label || ''}`}</span>`;
@@ -96,11 +96,19 @@ export function mountProductionMap(panel, options) {
         if (document.getElementById('overview-date-mode')?.value !== 'daily' && Number.isFinite(current) && Number.isFinite(previous)) {
             const change = current - previous;
             const delta = document.createElement('span');
-            const percent = previous ? ` (${(Math.abs(change / previous) * 100).toFixed(1)}%)` : '';
-            delta.className = `production-period-delta ${change === 0 ? 'is-neutral' : change > 0 ? 'is-bad' : 'is-good'}`;
-            delta.textContent = Math.abs(change) < 0.005
-                ? `— Unchanged vs ${comparison.label}`
-                : `${change > 0 ? '▲' : '▼'} USD ${options.flowRate(Math.abs(change))}${percent} vs ${comparison.label}`;
+            const state = change === 0 ? 'is-neutral' : change > 0 ? 'is-bad' : 'is-good';
+            delta.className = `production-period-delta ${state}`;
+            if (Math.abs(change) < 0.005) delta.textContent = `— Unchanged vs ${comparison.label}`;
+            else {
+                delta.append(document.createTextNode(`${change > 0 ? '▲' : '▼'} USD ${options.flowRate(Math.abs(change))}`));
+                if (previous) {
+                    const percent = document.createElement('span');
+                    percent.className = `production-delta-percent ${state}`;
+                    percent.textContent = ` (${(Math.abs(change / previous) * 100).toFixed(1)}%)`;
+                    delta.append(percent);
+                }
+                delta.append(document.createTextNode(` vs ${comparison.label}`));
+            }
             delta.title = `Cost per MT: USD ${options.flowRate(current)}; previous period: USD ${options.flowRate(previous)} / MT`;
             values.append(delta);
         }
