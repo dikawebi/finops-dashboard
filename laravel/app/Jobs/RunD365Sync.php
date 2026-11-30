@@ -15,14 +15,16 @@ class RunD365Sync implements ShouldQueue
     use Queueable;
     public int $tries = 1;
     public int $timeout = 1800;
-    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false, public readonly bool $includeRecentChanges = false, public readonly ?int $batchId = null, public readonly string $trigger = 'manual') {}
+    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false, public readonly bool $includeRecentChanges = false, public readonly ?int $batchId = null, public readonly string $trigger = 'manual', public readonly ?string $overlapSince = null) {}
     public function handle(D365SyncService $sync): void
     {
         if (!$sync->client()->enabled()) return;
         $now = now();
-        $batchId = $this->batchId ?? DB::table('d365_sync_batches')->insertGetId(['trigger' => $this->trigger, 'entity_key' => $this->entityKey, 'date_from' => $this->dateFrom, 'date_to' => $this->dateTo, 'status' => 'queued', 'created_at' => $now, 'updated_at' => $now]);
+        $batchId = $this->batchId ?? DB::table('d365_sync_batches')->insertGetId(['trigger' => $this->trigger, 'entity_key' => $this->entityKey, 'date_from' => $this->dateFrom, 'date_to' => $this->dateTo, 'date_scope' => $this->dateFrom && $this->dateTo ? 'selected_range' : 'all_available', 'status' => 'queued', 'created_at' => $now, 'updated_at' => $now]);
         DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => 'running', 'started_at' => $now, 'updated_at' => $now]);
-        $sync->setBatchId($batchId);
+        $overlapSince = $this->overlapSince ?: ($this->includeRecentChanges ? $sync->changeWatermark('gl_journal_entries', false) : null);
+        if ($overlapSince) DB::table('d365_sync_batches')->where('id', $batchId)->whereNull('overlap_since')->update(['overlap_since' => $overlapSince]);
+        $sync->setBatchId($batchId, $overlapSince);
         try {
             $results = $this->entityKey === 'all'
                 ? $sync->syncAll(null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)
@@ -43,7 +45,8 @@ class RunD365Sync implements ShouldQueue
             if (!$sync->stopRequested() && $glResult && ($glResult['status'] ?? null) === 'success') {
                 $log = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('entity_key', 'gl_entries')->latest('id')->first();
                 if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'running', 'progress_percent' => 99, 'message' => 'Importing GL staging into dashboard...', 'updated_at' => now()]);
-                $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo, $this->includeRecentChanges);
+                $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo, $this->includeRecentChanges, $overlapSince);
+                DB::table('d365_sync_batches')->where('id', $batchId)->update(['overlap_rows' => $import['overlap_rows']]);
                 $message = sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']);
                 $period = $this->selectedFullMonth();
                 if ($period !== null) {

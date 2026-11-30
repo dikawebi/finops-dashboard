@@ -17,17 +17,27 @@ class D365Sync extends Command
         if (!$sync->client()->enabled()) { $this->warn('D365 belum aktif atau credential belum lengkap.'); return self::SUCCESS; }
         $entityKey = (string) $this->option('entity');
         if ($entityKey !== 'all' && !$sync->entityByKey($entityKey)) { $this->error('Entity tidak dikenal.'); return self::FAILURE; }
-        if ($this->option('queued')) { RunD365Sync::dispatch($entityKey, $this->option('date-from'), $this->option('date-to'), false, false, null, 'cli'); $this->info('Sync masuk queue.'); return self::SUCCESS; }
+        if ($this->option('queued')) {
+            $dateFrom = $this->option('date-from');
+            $dateTo = $this->option('date-to');
+            $now = now();
+            $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'cli', 'entity_key' => $entityKey, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'date_scope' => $dateFrom && $dateTo ? 'selected_range' : 'all_available', 'status' => 'queued', 'created_at' => $now, 'updated_at' => $now]);
+            RunD365Sync::dispatch($entityKey, $dateFrom, $dateTo, false, false, $batchId, 'cli');
+            $this->info('Sync masuk queue.');
+            return self::SUCCESS;
+        }
         $limit = $this->option('limit') !== null ? max(1, (int) $this->option('limit')) : null;
         $now = now();
-        $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'cli', 'entity_key' => $entityKey, 'date_from' => $this->option('date-from'), 'date_to' => $this->option('date-to'), 'status' => 'running', 'started_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+        $dateFrom = $this->option('date-from');
+        $dateTo = $this->option('date-to');
+        $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'cli', 'entity_key' => $entityKey, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'date_scope' => $dateFrom && $dateTo ? 'selected_range' : 'all_available', 'status' => 'running', 'started_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
         $sync->setBatchId($batchId);
         try {
-            $rows = $entityKey === 'all' ? $sync->syncAll($limit, $this->option('date-from'), $this->option('date-to')) : [$sync->syncEntity($sync->entityByKey($entityKey), $limit, $this->option('date-from'), $this->option('date-to'))];
+            $rows = $entityKey === 'all' ? $sync->syncAll($limit, $dateFrom, $dateTo) : [$sync->syncEntity($sync->entityByKey($entityKey), $limit, $dateFrom, $dateTo)];
             foreach ($rows as $row) $this->line(sprintf('[%s] %s: %d rows', $row['status'], $row['entity']['key'], $row['fetched'] ?? 0));
             $glResult = collect($rows)->firstWhere('entity.key', 'gl_entries') ?? collect($rows)->firstWhere('entity', 'gl_entries');
             if ($glResult && ($glResult['status'] ?? null) === 'success') {
-                $import = app(D365AllocationService::class)->importStaging($this->option('date-from'), $this->option('date-to'));
+                $import = app(D365AllocationService::class)->importStaging($dateFrom, $dateTo);
                 $this->info(sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']));
             }
             $status = collect($rows)->contains(fn (array $row): bool => ($row['status'] ?? null) === 'failed') ? 'partial' : 'success';

@@ -79,7 +79,7 @@ class D365Controller extends Controller
             $forceFull = (bool) ($data['force_full'] ?? false);
             if ($forceFull) $this->sync->resetTransactionData();
             $this->sync->clearStop();
-            $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'manual', 'entity_key' => $entity, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+            $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'manual', 'entity_key' => $entity, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null, 'date_scope' => !empty($data['date_from']) ? 'selected_range' : 'all_available', 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
             RunD365Sync::dispatch($entity, $data['date_from'] ?? null, $data['date_to'] ?? null, $forceFull, false, $batchId, 'manual');
             $this->sync->ensureQueueWorker();
         } finally {
@@ -116,7 +116,7 @@ class D365Controller extends Controller
         $batches = $query->limit(40)->get();
         $logs = DB::table('d365_sync_logs')->whereIn('batch_id', $batches->pluck('id'))->orderBy('id')->get()->groupBy('batch_id');
         return ['batches' => $batches->map(function ($batch) use ($logs): array {
-            return ['id' => $batch->id, 'trigger' => $batch->trigger, 'entity_key' => $batch->entity_key, 'date_from' => $batch->date_from, 'date_to' => $batch->date_to, 'status' => $batch->status, 'writeback_status' => $batch->writeback_status, 'writeback_message' => $batch->writeback_message, 'error_message' => $batch->error_message, 'created_at' => $batch->created_at, 'started_at' => $batch->started_at, 'finished_at' => $batch->finished_at, 'logs' => ($logs->get($batch->id) ?? collect())->map(fn ($log): array => ['entity_key' => $log->entity_key, 'entity_name' => $log->entity_name, 'status' => $log->status, 'fetched' => (int) $log->fetched, 'inserted' => (int) $log->inserted, 'updated' => (int) $log->updated, 'message' => $log->message])->values()];
+            return ['id' => $batch->id, 'trigger' => $batch->trigger, 'entity_key' => $batch->entity_key, 'date_from' => $batch->date_from, 'date_to' => $batch->date_to, 'date_scope' => $batch->date_scope, 'overlap_since' => $batch->overlap_since, 'overlap_rows' => (int) $batch->overlap_rows, 'status' => $batch->status, 'writeback_status' => $batch->writeback_status, 'writeback_message' => $batch->writeback_message, 'error_message' => $batch->error_message, 'created_at' => $batch->created_at, 'started_at' => $batch->started_at, 'finished_at' => $batch->finished_at, 'logs' => ($logs->get($batch->id) ?? collect())->map(fn ($log): array => ['entity_key' => $log->entity_key, 'entity_name' => $log->entity_name, 'status' => $log->status, 'fetched' => (int) $log->fetched, 'inserted' => (int) $log->inserted, 'updated' => (int) $log->updated, 'message' => $log->message])->values()];
         })->values()];
     }
 

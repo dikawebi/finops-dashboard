@@ -173,7 +173,7 @@ class D365AllocationService
         return ['entity' => $entity ?: 'gl_entries', 'rows' => $rows->count(), 'mapped' => $mapped, 'unmapped' => $unmapped, 'total_reporting' => $total];
     }
 
-    public function stagingRows(string $entity, ?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false): Collection
+    public function stagingRows(string $entity, ?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false, ?string $changeSince = null): Collection
     {
         $query = DB::table('d365_typed_records')->where('entity_key', $entity);
         if ($entity !== 'gl_entries') {
@@ -186,12 +186,12 @@ class D365AllocationService
 
         $headerKeys = DB::table('d365_typed_records')
             ->where('entity_key', 'gl_journal_entries')
-            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo): void {
+            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo, $changeSince): void {
                 $builder->where(function ($scope) use ($dateFrom, $dateTo): void {
                     $scope->where(function ($dates) use ($dateFrom, $dateTo): void {
                         if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
                         if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
-                    })->orWhere('created_on', '>=', app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
+                    })->orWhere('created_on', '>=', $changeSince ?? app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
                 });
             }, fn ($builder) => $builder->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo)))
             ->pluck('source_key')
@@ -208,31 +208,37 @@ class D365AllocationService
         })->values();
     }
 
-    public function importStaging(?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false): array
+    public function importStaging(?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false, ?string $changeSince = null): array
     {
         @ini_set('memory_limit', '512M');
         @set_time_limit(0);
         $this->syncAccountHierarchy();
-        $rows = $this->stagingRows('gl_entries', $dateFrom, $dateTo, $includeRecentChanges);
+        $rows = $this->stagingRows('gl_entries', $dateFrom, $dateTo, $includeRecentChanges, $changeSince);
+        $overlapRows = 0;
         $headerMeta = DB::table('d365_typed_records')
             ->where('entity_key', 'gl_journal_entries')
-            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo): void {
+            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo, $changeSince): void {
                 $builder->where(function ($scope) use ($dateFrom, $dateTo): void {
                     $scope->where(function ($dates) use ($dateFrom, $dateTo): void {
                         if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
                         if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
-                    })->orWhere('created_on', '>=', app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
+                    })->orWhere('created_on', '>=', $changeSince ?? app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
                 });
             }, fn ($builder) => $builder->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo)))
             ->get(['source_key', 'accounting_date', 'journal_number', 'voucher', 'created_on'])
             ->mapWithKeys(fn ($row): array => [(string) $row->source_key => $row])
             ->all();
+        $overlapHeaderKeys = collect($headerMeta)->filter(function ($header) use ($includeRecentChanges, $changeSince, $dateFrom, $dateTo): bool {
+            if (!$includeRecentChanges || !$header->created_on || $header->created_on < ($changeSince ?? app(D365SyncService::class)->changeWatermark('gl_journal_entries', false))) return false;
+            $date = $header->accounting_date;
+            return !$date || ($dateFrom && $date < $dateFrom) || ($dateTo && $date > $dateTo);
+        })->keys()->flip();
         $months = collect();
         $batch = GlImportBatch::create(['filename' => 'd365-auto-sync.json', 'source' => 'd365', 'row_count' => $rows->count(), 'months_covered' => [], 'note' => 'Automatic import after D365 sync', 'imported_at' => now()]);
         $mapped = 0;
         $unmapped = 0;
         foreach ($rows->chunk(200) as $chunk) {
-            $entries = $chunk->map(function ($row) use (&$mapped, &$unmapped, $batch, $headerMeta, $months): array {
+            $entries = $chunk->map(function ($row) use (&$mapped, &$unmapped, &$overlapRows, $batch, $headerMeta, $months, $overlapHeaderKeys): array {
                 $dimensions = json_decode((string) $row->dimensions, true) ?: [];
                 $account = $this->mainAccount($row->account_code);
                 $accountCode = $account?->account_code ?: $row->account_code;
@@ -240,6 +246,7 @@ class D365AllocationService
                 $allocation['mapping_status'] === 'mapped' ? $mapped++ : $unmapped++;
                 $payload = json_decode((string) $row->payload, true) ?: [];
                 $parentKey = (string) ($payload['GeneralJournalEntry'] ?? $payload['generalJournalEntry'] ?? '');
+                if ($overlapHeaderKeys->has($parentKey)) $overlapRows++;
                 $header = $headerMeta[$parentKey] ?? null;
                 $entryDate = $row->accounting_date ?: ($header?->accounting_date ?? null);
                 $period = $entryDate ? substr((string) $entryDate, 0, 7) : 'unknown';
@@ -251,6 +258,6 @@ class D365AllocationService
             if ($entries) DB::table('gl_entries')->upsert($entries, ['source_type', 'source_key'], array_values(array_diff(array_keys($entries[0]), ['id', 'source_type', 'source_key', 'created_at'])));
         }
         $batch->update(['row_count' => $rows->count(), 'months_covered' => $months->unique()->values()->all()]);
-        return ['batch' => $batch->fresh(), 'rows' => $rows->count(), 'mapped' => $mapped, 'unmapped' => $unmapped];
+        return ['batch' => $batch->fresh(), 'rows' => $rows->count(), 'mapped' => $mapped, 'unmapped' => $unmapped, 'overlap_rows' => $overlapRows];
     }
 }

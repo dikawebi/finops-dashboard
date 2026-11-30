@@ -42,13 +42,15 @@ Schedule::call(static function (): void {
         $hasQueuedJob = DB::table('jobs')->where('queue', 'default')->where('payload', 'like', '%RunD365Sync%')->exists();
         if ($hasRunningLog || $hasQueuedJob) return;
 
-        $date = ($settings['date_scope'] ?? 'yesterday') === 'today'
+        $dateScope = ($settings['date_scope'] ?? 'yesterday') === 'today' ? 'today' : 'h-1';
+        $date = $dateScope === 'today'
             ? $now->toDateString()
             : $now->copy()->subDay()->toDateString();
 
         $sync->clearStop();
-        $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'auto', 'entity_key' => 'all', 'date_from' => $date, 'date_to' => $date, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
-        RunD365Sync::dispatch('all', $date, $date, false, true, $batchId, 'auto');
+        $overlapSince = $sync->changeWatermark('gl_journal_entries', false);
+        $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'auto', 'entity_key' => 'all', 'date_from' => $date, 'date_to' => $date, 'date_scope' => $dateScope, 'overlap_since' => $overlapSince, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+        RunD365Sync::dispatch('all', $date, $date, false, true, $batchId, 'auto', $overlapSince);
         $sync->ensureQueueWorker();
 
         $settings['last_run_date'] = $now->toDateString();

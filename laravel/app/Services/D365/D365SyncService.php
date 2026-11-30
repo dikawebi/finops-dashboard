@@ -9,8 +9,9 @@ use Illuminate\Support\Str;
 class D365SyncService
 {
     private ?int $batchId = null;
+    private ?string $overlapSince = null;
 
-    public function setBatchId(?int $batchId): void { $this->batchId = $batchId; }
+    public function setBatchId(?int $batchId, ?string $overlapSince = null): void { $this->batchId = $batchId; $this->overlapSince = $overlapSince; }
     public const ENTITIES = [
         ['key' => 'gl_entries', 'label' => 'GL Account Entries', 'entity' => 'GeneralJournalAccountEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => null],
         ['key' => 'gl_journal_entries', 'label' => 'GL Journal Entries', 'entity' => 'GeneralJournalEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'AccountingDate', 'created_field' => 'CreatedOn', 'company_field' => 'SubledgerVoucherDataAreaId'],
@@ -78,12 +79,10 @@ class D365SyncService
         $logId = DB::table('d365_sync_logs')->insertGetId(['batch_id' => $this->batchId, 'entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'status' => 'running', 'created_at' => now(), 'updated_at' => now()]);
         $fetched = $inserted = $updated = $pages = 0;
         $maxSourceKey = null;
+        $usesSnapshot = in_array($entity['mode'], ['snapshot', 'replace'], true);
+        $storageKey = $usesSnapshot ? '__pending_'.$logId.'_'.$entity['key'] : $entity['key'];
         try {
             if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
-            if (in_array($entity['mode'], ['snapshot', 'replace'], true)) {
-                DB::table('d365_raw_records')->where('entity_key', $entity['key'])->delete();
-                DB::table('d365_typed_records')->where('entity_key', $entity['key'])->delete();
-            }
             $client = $this->client();
             foreach ($this->filtersForEntity($entity, $dateFrom, $dateTo, $forceFull, $includeRecentChanges) as $filter) {
                 foreach ($client->streamEntity($entity['entity'], null, $filter) as $source) {
@@ -92,11 +91,12 @@ class D365SyncService
                     $fetched++;
                     $sourceKey = $this->sourceKey($source);
                     if ($entity['mode'] === 'incremental' && ctype_digit($sourceKey) && ($maxSourceKey === null || (int) $sourceKey > (int) $maxSourceKey)) $maxSourceKey = $sourceKey;
-                    $raw = ['entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'source_key' => $sourceKey, 'company' => $this->company($source, $entity), 'payload' => json_encode($source), 'created_at' => now(), 'updated_at' => now()];
-                    $existing = DB::table('d365_raw_records')->where(['entity_key' => $entity['key'], 'source_key' => $sourceKey])->exists();
+                    $raw = ['entity_key' => $storageKey, 'entity_name' => $entity['entity'], 'source_key' => $sourceKey, 'company' => $this->company($source, $entity), 'payload' => json_encode($source), 'created_at' => now(), 'updated_at' => now()];
+                    $existing = DB::table('d365_raw_records')->where(['entity_key' => $storageKey, 'source_key' => $sourceKey])->exists();
                     DB::table('d365_raw_records')->upsert([$raw], ['entity_key', 'source_key'], ['entity_name', 'company', 'payload', 'updated_at']);
                     $existing ? $updated++ : $inserted++;
                     $typed = $this->typed($entity, $source, $sourceKey);
+                    $typed['entity_key'] = $storageKey;
                     DB::table('d365_typed_records')->upsert([$typed], ['entity_key', 'source_key'], array_keys(array_diff_key($typed, ['entity_key' => true, 'source_key' => true, 'created_at' => true])));
                     if ($fetched % 25 === 0) {
                         DB::table('d365_sync_logs')->where('id', $logId)->update(['fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated, 'pages' => (int) ceil($fetched / 1000), 'progress_percent' => min(99, max(1, 1 + intdiv($fetched, 100))), 'max_source_key' => $maxSourceKey, 'updated_at' => now()]);
@@ -104,10 +104,25 @@ class D365SyncService
                 }
             }
             if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
+            if ($usesSnapshot && $limit !== null && $fetched >= $limit) {
+                throw new D365Exception('Snapshot tidak dipublikasikan karena sync dibatasi oleh limit.');
+            }
             $pages = (int) ceil($fetched / 1000);
-            DB::table('d365_sync_logs')->where('id', $logId)->update(['status' => 'success', 'fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated, 'pages' => $pages, 'progress_percent' => 100, 'max_source_key' => $maxSourceKey, 'updated_at' => now()]);
+            DB::transaction(function () use ($usesSnapshot, $entity, $storageKey, $logId, $fetched, $inserted, $updated, $pages, $maxSourceKey): void {
+                if ($usesSnapshot) {
+                    DB::table('d365_raw_records')->where('entity_key', $entity['key'])->delete();
+                    DB::table('d365_typed_records')->where('entity_key', $entity['key'])->delete();
+                    DB::table('d365_raw_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
+                    DB::table('d365_typed_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
+                }
+                DB::table('d365_sync_logs')->where('id', $logId)->update(['status' => 'success', 'fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated, 'pages' => $pages, 'progress_percent' => 100, 'max_source_key' => $maxSourceKey, 'updated_at' => now()]);
+            });
             return ['status' => 'success', 'entity' => $entity, 'fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated];
         } catch (\Throwable $exception) {
+            if ($usesSnapshot) {
+                DB::table('d365_raw_records')->where('entity_key', $storageKey)->delete();
+                DB::table('d365_typed_records')->where('entity_key', $storageKey)->delete();
+            }
             $status = $this->stopRequested() ? 'stopped' : 'failed';
             DB::table('d365_sync_logs')->where('id', $logId)->update(['status' => $status, 'fetched' => $fetched, 'message' => $exception->getMessage(), 'updated_at' => now()]);
             return ['status' => $status, 'entity' => $entity, 'fetched' => $fetched, 'error' => $exception->getMessage()];
@@ -312,6 +327,10 @@ class D365SyncService
     public function changeWatermark(string $entityKey, bool $formatForOData = true): string
     {
         $lastSuccess = DB::table('d365_sync_logs')->where('entity_key', $entityKey)->where('status', 'success')->latest('id')->value('updated_at');
+        if ($entityKey === 'gl_journal_entries' && $this->overlapSince) {
+            $since = new \DateTimeImmutable($this->overlapSince, new \DateTimeZone('UTC'));
+            return $formatForOData ? $since->format('Y-m-d\\TH:i:s\\Z') : $since->format('Y-m-d H:i:s');
+        }
         $since = $lastSuccess ? (new \DateTimeImmutable((string) $lastSuccess, new \DateTimeZone('UTC')))->modify('-24 hours') : now('UTC')->subDays(7);
         return $formatForOData ? $since->format('Y-m-d\TH:i:s\Z') : $since->format('Y-m-d H:i:s');
     }
