@@ -147,7 +147,7 @@ class InternalWaInventoryService
             'portHandlingComponents'=>['total'=>'portLoadingCostUSD','activities'=>['Loading BLC']],
             'ispTransportComponents'=>['total'=>'ispTransportCostUSD','activities'=>['Transhipmet BP Port To ISP']],
         ];
-        $activities = array_values(array_unique(array_merge(...array_map(static fn (array $group): array => $group['activities'], $groups))));
+        $activities = array_values(array_unique(array_merge(...array_values(array_map(static fn (array $group): array => $group['activities'], $groups)))));
         $summaryRows = DB::table('db_cost_summary')->whereIn('period', $periods)->whereIn('activity', $activities)->get(['period','activity','amount']);
         $summaryAmounts = [];
         $knownSummaryActivities = [];
