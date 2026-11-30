@@ -15,13 +15,13 @@ class RunD365Sync implements ShouldQueue
     use Queueable;
     public int $tries = 1;
     public int $timeout = 1800;
-    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false) {}
+    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false, public readonly bool $includeRecentChanges = false) {}
     public function handle(D365SyncService $sync): void
     {
         if (!$sync->client()->enabled()) return;
         $results = $this->entityKey === 'all'
-            ? $sync->syncAll(null, $this->dateFrom, $this->dateTo, $this->forceFull)
-            : (($entity = $sync->entityByKey($this->entityKey)) ? [$sync->syncEntity($entity, null, $this->dateFrom, $this->dateTo, $this->forceFull)] : []);
+            ? $sync->syncAll(null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)
+            : (($entity = $sync->entityByKey($this->entityKey)) ? [$sync->syncEntity($entity, null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)] : []);
         $glResult = collect($results)->firstWhere('entity.key', 'gl_entries') ?? collect($results)->firstWhere('entity', 'gl_entries');
         $mainAccountsResult = collect($results)->firstWhere('entity.key', 'main_accounts') ?? collect($results)->firstWhere('entity', 'main_accounts');
         if (!$sync->stopRequested() && ($mainAccountsResult['status'] ?? null) === 'success') {
@@ -43,7 +43,7 @@ class RunD365Sync implements ShouldQueue
             $log = DB::table('d365_sync_logs')->where('entity_key', 'gl_entries')->latest('id')->first();
             if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'running', 'progress_percent' => 99, 'message' => 'Importing GL staging into dashboard...', 'updated_at' => now()]);
             try {
-                $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo);
+                $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo, $this->includeRecentChanges);
                 $message = sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']);
                 $period = $this->selectedFullMonth();
                 if ($period !== null) {

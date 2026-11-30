@@ -40,7 +40,7 @@ Schedule::call(static function (): void {
 
         $sync->clearStop();
         $sync->ensureQueueWorker();
-        RunD365Sync::dispatch('all', $date, $date);
+        RunD365Sync::dispatch('all', $date, $date, false, true);
 
         $settings['last_run_date'] = $now->toDateString();
         $settings['last_run_at'] = $now->toIso8601String();

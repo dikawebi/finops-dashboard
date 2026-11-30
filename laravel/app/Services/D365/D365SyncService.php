@@ -10,12 +10,12 @@ class D365SyncService
 {
     public const ENTITIES = [
         ['key' => 'gl_entries', 'label' => 'GL Account Entries', 'entity' => 'GeneralJournalAccountEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => null],
-        ['key' => 'gl_journal_entries', 'label' => 'GL Journal Entries', 'entity' => 'GeneralJournalEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'AccountingDate', 'company_field' => 'SubledgerVoucherDataAreaId'],
+        ['key' => 'gl_journal_entries', 'label' => 'GL Journal Entries', 'entity' => 'GeneralJournalEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'AccountingDate', 'created_field' => 'CreatedOn', 'company_field' => 'SubledgerVoucherDataAreaId'],
         ['key' => 'main_accounts', 'label' => 'Main Accounts', 'entity' => 'MainAccountBiEntities', 'mode' => 'snapshot', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => null],
         ['key' => 'released_products', 'label' => 'Released Products (Item Group)', 'entity' => 'ReleasedProductsV2', 'mode' => 'snapshot', 'source_field' => null, 'date_field' => null, 'company_field' => 'dataAreaId', 'company_value' => 'bp'],
         ['key' => 'dimension_values', 'label' => 'Financial Dimension Values', 'entity' => 'FinancialDimensionValues', 'mode' => 'snapshot', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => 'LegalEntityId', 'exclude_company' => 'Arcs'],
         ['key' => 'mapping_valuation_by_findims', 'label' => 'Mapping Valuation by Findim', 'entity' => 'MappingValuationByFindims', 'mode' => 'replace', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => 'dataAreaId', 'company_value' => 'bp'],
-        ['key' => 'ledger_journal_lines', 'label' => 'Ledger Journal Lines', 'entity' => 'LedgerJournalTransBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'DocumentDate', 'company_field' => 'dataAreaId'],
+        ['key' => 'ledger_journal_lines', 'label' => 'Ledger Journal Lines', 'entity' => 'LedgerJournalTransBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'DocumentDate', 'modified_field' => 'SysModifiedDateTime', 'company_field' => 'dataAreaId'],
         ['key' => 'ledger_entry_journals', 'label' => 'Ledger Entry Journals', 'entity' => 'LedgerEntryJournalBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => null],
         ['key' => 'vendors', 'label' => 'Vendors', 'entity' => 'VendorsV2', 'mode' => 'snapshot', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => 'dataAreaId'],
         ['key' => 'customers', 'label' => 'Customers', 'entity' => 'CustomersV3', 'mode' => 'snapshot', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => 'dataAreaId'],
@@ -66,7 +66,7 @@ class D365SyncService
         if ($exitCode !== 0) throw new \RuntimeException(trim($error ?: $output) ?: 'Could not start the D365 queue worker.');
     }
 
-    public function syncEntity(array $entity, ?int $limit = null, ?string $dateFrom = null, ?string $dateTo = null, bool $forceFull = false): array
+    public function syncEntity(array $entity, ?int $limit = null, ?string $dateFrom = null, ?string $dateTo = null, bool $forceFull = false, bool $includeRecentChanges = false): array
     {
         if ($entity['key'] === 'inventory_movement_entries') {
             return $this->syncPostedInventoryMovementEntries($entity, $dateFrom, $dateTo);
@@ -82,7 +82,7 @@ class D365SyncService
                 DB::table('d365_typed_records')->where('entity_key', $entity['key'])->delete();
             }
             $client = $this->client();
-            foreach ($this->filtersForEntity($entity, $dateFrom, $dateTo, $forceFull) as $filter) {
+            foreach ($this->filtersForEntity($entity, $dateFrom, $dateTo, $forceFull, $includeRecentChanges) as $filter) {
                 foreach ($client->streamEntity($entity['entity'], null, $filter) as $source) {
                     if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
                     if ($limit !== null && $fetched >= $limit) break 2;
@@ -233,13 +233,13 @@ class D365SyncService
         }
     }
 
-    public function syncAll(?int $limit = null, ?string $dateFrom = null, ?string $dateTo = null, bool $forceFull = false): array { $order = ['main_accounts', 'dimension_values', 'released_products', 'mapping_valuation_by_findims', 'vendors', 'customers', 'gl_journal_entries', 'gl_entries', 'ledger_journal_lines', 'ledger_entry_journals', 'inventory_movement_entries']; $results = []; foreach ($order as $key) { if ($this->stopRequested()) break; $results[] = $this->syncEntity($this->entityByKey($key), $limit, $dateFrom, $dateTo, $forceFull); } return $results; }
+    public function syncAll(?int $limit = null, ?string $dateFrom = null, ?string $dateTo = null, bool $forceFull = false, bool $includeRecentChanges = false): array { $order = ['main_accounts', 'dimension_values', 'released_products', 'mapping_valuation_by_findims', 'vendors', 'customers', 'gl_journal_entries', 'gl_entries', 'ledger_journal_lines', 'ledger_entry_journals', 'inventory_movement_entries']; $results = []; foreach ($order as $key) { if ($this->stopRequested()) break; $results[] = $this->syncEntity($this->entityByKey($key), $limit, $dateFrom, $dateTo, $forceFull, $includeRecentChanges); } return $results; }
     public function requestStop(): void { Cache::put('d365_sync_stop', true, now()->addHour()); }
     public function clearStop(): void { Cache::forget('d365_sync_stop'); }
     public function stopRequested(): bool { return (bool) Cache::get('d365_sync_stop', false); }
     public function latestStatus(): array { return collect(self::ENTITIES)->map(function (array $entity): array { $log = DB::table('d365_sync_logs')->where('entity_key', $entity['key'])->latest('id')->first(); return $entity + ['last' => $log, 'staging_count' => DB::table('d365_raw_records')->where('entity_key', $entity['key'])->count(), 'typed_count' => DB::table('d365_typed_records')->where('entity_key', $entity['key'])->count()]; })->all(); }
 
-    private function filter(array $entity, ?string $dateFrom, ?string $dateTo, bool $forceFull = false): ?string
+    private function filter(array $entity, ?string $dateFrom, ?string $dateTo, bool $forceFull = false, bool $includeRecentChanges = false): ?string
     {
         $parts = [];
         $companyField = $entity['company_field'];
@@ -249,29 +249,68 @@ class D365SyncService
         // Applying the previous SourceKey cursor as well can skip journal
         // headers whose keys are not ordered by AccountingDate, leaving GL
         // detail rows without a header date and therefore without a period.
-        if (! $forceFull && !$dateFrom && !$dateTo && $entity['mode'] === 'incremental' && ($entity['source_field'] ?? null)) {
+        if (! $forceFull && ! $includeRecentChanges && !$dateFrom && !$dateTo && $entity['mode'] === 'incremental' && ($entity['source_field'] ?? null)) {
             $cursor = DB::table('d365_sync_logs')->where('entity_key', $entity['key'])->where('status', 'success')->whereNotNull('max_source_key')->latest('id')->value('max_source_key');
             if ($cursor !== null && ctype_digit((string) $cursor)) $parts[] = $entity['source_field'].' gt '.(int) $cursor;
         }
-        if ($entity['date_field'] && $dateFrom) $parts[] = $entity['date_field']." ge ".date('Y-m-d', strtotime($dateFrom));
-        if ($entity['date_field'] && $dateTo) $parts[] = $entity['date_field']." le ".date('Y-m-d', strtotime($dateTo));
+        $dateFilters = [];
+        if ($entity['date_field'] && $dateFrom) $dateFilters[] = $entity['date_field']." ge ".date('Y-m-d', strtotime($dateFrom));
+        if ($entity['date_field'] && $dateTo) $dateFilters[] = $entity['date_field']." le ".date('Y-m-d', strtotime($dateTo));
+        $changeFilters = [];
+        if ($includeRecentChanges && ($entity['created_field'] || $entity['modified_field'])) {
+            $since = $this->changeWatermark($entity['key']);
+            foreach (['created_field', 'modified_field'] as $fieldKey) {
+                if (!empty($entity[$fieldKey])) $changeFilters[] = $entity[$fieldKey].' ge '.$since;
+            }
+        }
+        if ($dateFilters && $changeFilters) $parts[] = '(('.implode(' and ', $dateFilters).') or ('.implode(' or ', $changeFilters).'))';
+        elseif ($dateFilters) $parts = [...$parts, ...$dateFilters];
+        elseif ($changeFilters) $parts[] = '('.implode(' or ', $changeFilters).')';
         return $parts ? implode(' and ', $parts) : null;
     }
-    private function filtersForEntity(array $entity, ?string $dateFrom, ?string $dateTo, bool $forceFull = false): array
+    private function filtersForEntity(array $entity, ?string $dateFrom, ?string $dateTo, bool $forceFull = false, bool $includeRecentChanges = false): array
     {
-        if (!$dateFrom && !$dateTo) return [$this->filter($entity, null, null, $forceFull)];
+        if (!$dateFrom && !$dateTo && ! $includeRecentChanges) return [$this->filter($entity, null, null, $forceFull)];
         if ($entity['key'] === 'gl_entries') {
-            $keys = DB::table('d365_typed_records')->where('entity_key', 'gl_journal_entries')->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo))->pluck('source_key')->filter()->map(fn ($key): string => (string) $key)->unique()->values();
+            $headerQuery = DB::table('d365_typed_records')->where('entity_key', 'gl_journal_entries');
+            if ($includeRecentChanges) {
+                $headerQuery->where(function ($query) use ($dateFrom, $dateTo): void {
+                    $query->where(function ($dates) use ($dateFrom, $dateTo): void {
+                        if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
+                        if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
+                    })->orWhere('created_on', '>=', $this->changeWatermark('gl_journal_entries', false));
+                });
+            } else {
+                $headerQuery->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo));
+            }
+            $keys = $headerQuery->pluck('source_key')->filter()->map(fn ($key): string => (string) $key)->unique()->values();
             // This entity has no date field. If the date-scoped journal lookup is empty,
             // do not fall back to an unfiltered request that could import all GL history.
             if ($keys->isEmpty()) return [];
-            return $keys->chunk(50)->map(fn ($chunk): string => $this->appendFilter($this->filter($entity, $dateFrom, $dateTo, $forceFull), $chunk->map(fn (string $key): string => 'GeneralJournalEntry eq '.$key)->implode(' or ')))->all();
+            return $keys->chunk(50)->map(fn ($chunk): string => $this->appendFilter(null, $chunk->map(fn (string $key): string => 'GeneralJournalEntry eq '.$key)->implode(' or ')))->all();
         }
         if ($entity['key'] === 'ledger_entry_journals') {
-            $keys = DB::table('d365_typed_records')->where('entity_key', 'ledger_journal_lines')->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo))->pluck('journal_number')->filter()->map(fn ($key): string => (string) $key)->unique()->values();
-            return $keys->chunk(50)->map(fn ($chunk): string => $this->appendFilter($this->filter($entity, $dateFrom, $dateTo, $forceFull), $chunk->map(fn (string $key): string => "JournalNumber eq '".str_replace("'", "''", $key)."'")->implode(' or ')))->all();
+            $lineQuery = DB::table('d365_typed_records')->where('entity_key', 'ledger_journal_lines');
+            if ($includeRecentChanges) {
+                $lineQuery->where(function ($query) use ($dateFrom, $dateTo): void {
+                    $query->where(function ($dates) use ($dateFrom, $dateTo): void {
+                        if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
+                        if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
+                    })->orWhere('modified_on', '>=', $this->changeWatermark('ledger_journal_lines', false));
+                });
+            } else {
+                $lineQuery->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo));
+            }
+            $keys = $lineQuery->pluck('journal_number')->filter()->map(fn ($key): string => (string) $key)->unique()->values();
+            return $keys->chunk(50)->map(fn ($chunk): string => $this->appendFilter(null, $chunk->map(fn (string $key): string => "JournalNumber eq '".str_replace("'", "''", $key)."'")->implode(' or ')))->all();
         }
-        return [$this->filter($entity, $dateFrom, $dateTo, $forceFull)];
+        return [$this->filter($entity, $dateFrom, $dateTo, $forceFull, $includeRecentChanges)];
+    }
+    public function changeWatermark(string $entityKey, bool $formatForOData = true): string
+    {
+        $lastSuccess = DB::table('d365_sync_logs')->where('entity_key', $entityKey)->where('status', 'success')->latest('id')->value('updated_at');
+        $since = $lastSuccess ? (new \DateTimeImmutable((string) $lastSuccess, new \DateTimeZone('UTC')))->modify('-24 hours') : now('UTC')->subDays(7);
+        return $formatForOData ? $since->format('Y-m-d\TH:i:s\Z') : $since->format('Y-m-d H:i:s');
     }
     private function appendFilter(?string $base, string $parent): string { return $base ? $base.' and ('.$parent.')' : '('.$parent.')'; }
     private function sourceKey(array $row): string { return (string) ($row['SourceKey'] ?? $row['sourceKey'] ?? sha1(json_encode($row))); }
@@ -281,7 +320,7 @@ class D365SyncService
         $dimensions = $row['LedgerDimensionValuesJson'] ?? $row['Dimensions'] ?? [];
         if (is_string($dimensions)) $dimensions = json_decode($dimensions, true) ?: [];
         if (isset($dimensions[0]) && is_array($dimensions[0])) $dimensions = $dimensions[0];
-        return ['entity_key' => $entity['key'], 'source_key' => $sourceKey, 'company' => $this->company($row, $entity), 'account_code' => (string) ($row['MainAccount'] ?? $row['MainAccountId'] ?? $row['LedgerAccount'] ?? ''), 'account_name' => (string) ($row['Name'] ?? ''), 'journal_number' => (string) ($row['JournalNumber'] ?? $row['JournalNum'] ?? ''), 'voucher' => (string) ($row['SubledgerVoucher'] ?? $row['Voucher'] ?? ''), 'accounting_date' => $this->date($row['AccountingDate'] ?? $row['DateFinancial'] ?? $row['DocumentDate'] ?? $row['TransDate'] ?? null), 'currency' => (string) ($row['TransactionCurrencyCode'] ?? $row['CurrencyCode'] ?? ''), 'amount_accounting' => $row['AccountingCurrencyAmount'] ?? $row['AmountCurDebit'] ?? null, 'amount_reporting' => $row['ReportingCurrencyAmount'] ?? null, 'amount_transaction' => $row['TransactionCurrencyAmount'] ?? null, 'quantity' => $row['Quantity'] ?? $row['Qty'] ?? null, 'description' => (string) ($row['Text'] ?? $row['Txt'] ?? ''), 'dimensions' => json_encode($dimensions), 'payload' => json_encode($row), 'created_at' => now(), 'updated_at' => now()];
+        return ['entity_key' => $entity['key'], 'source_key' => $sourceKey, 'company' => $this->company($row, $entity), 'account_code' => (string) ($row['MainAccount'] ?? $row['MainAccountId'] ?? $row['LedgerAccount'] ?? ''), 'account_name' => (string) ($row['Name'] ?? ''), 'journal_number' => (string) ($row['JournalNumber'] ?? $row['JournalNum'] ?? ''), 'voucher' => (string) ($row['SubledgerVoucher'] ?? $row['Voucher'] ?? ''), 'accounting_date' => $this->date($row['AccountingDate'] ?? $row['DateFinancial'] ?? $row['DocumentDate'] ?? $row['TransDate'] ?? null), 'created_on' => $this->dateTime($row['CreatedOn'] ?? null), 'modified_on' => $this->dateTime($row['SysModifiedDateTime'] ?? $row['ModifiedDateTime'] ?? null), 'currency' => (string) ($row['TransactionCurrencyCode'] ?? $row['CurrencyCode'] ?? ''), 'amount_accounting' => $row['AccountingCurrencyAmount'] ?? $row['AmountCurDebit'] ?? null, 'amount_reporting' => $row['ReportingCurrencyAmount'] ?? null, 'amount_transaction' => $row['TransactionCurrencyAmount'] ?? null, 'quantity' => $row['Quantity'] ?? $row['Qty'] ?? null, 'description' => (string) ($row['Text'] ?? $row['Txt'] ?? ''), 'dimensions' => json_encode($dimensions), 'payload' => json_encode($row), 'created_at' => now(), 'updated_at' => now()];
     }
     private function date(mixed $value): ?string
     {

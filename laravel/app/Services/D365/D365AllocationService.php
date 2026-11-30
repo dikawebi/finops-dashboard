@@ -173,7 +173,7 @@ class D365AllocationService
         return ['entity' => $entity ?: 'gl_entries', 'rows' => $rows->count(), 'mapped' => $mapped, 'unmapped' => $unmapped, 'total_reporting' => $total];
     }
 
-    public function stagingRows(string $entity, ?string $dateFrom = null, ?string $dateTo = null): Collection
+    public function stagingRows(string $entity, ?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false): Collection
     {
         $query = DB::table('d365_typed_records')->where('entity_key', $entity);
         if ($entity !== 'gl_entries') {
@@ -182,12 +182,18 @@ class D365AllocationService
             return $query->get();
         }
 
-        if (!$dateFrom && !$dateTo) return $query->get();
+        if (!$dateFrom && !$dateTo && ! $includeRecentChanges) return $query->get();
 
         $headerKeys = DB::table('d365_typed_records')
             ->where('entity_key', 'gl_journal_entries')
-            ->when($dateFrom, fn ($builder) => $builder->whereDate('accounting_date', '>=', $dateFrom))
-            ->when($dateTo, fn ($builder) => $builder->whereDate('accounting_date', '<=', $dateTo))
+            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo): void {
+                $builder->where(function ($scope) use ($dateFrom, $dateTo): void {
+                    $scope->where(function ($dates) use ($dateFrom, $dateTo): void {
+                        if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
+                        if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
+                    })->orWhere('created_on', '>=', app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
+                });
+            }, fn ($builder) => $builder->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo)))
             ->pluck('source_key')
             ->map(fn ($key): string => (string) $key)
             ->filter()
@@ -202,17 +208,23 @@ class D365AllocationService
         })->values();
     }
 
-    public function importStaging(?string $dateFrom = null, ?string $dateTo = null): array
+    public function importStaging(?string $dateFrom = null, ?string $dateTo = null, bool $includeRecentChanges = false): array
     {
         @ini_set('memory_limit', '512M');
         @set_time_limit(0);
         $this->syncAccountHierarchy();
-        $rows = $this->stagingRows('gl_entries', $dateFrom, $dateTo);
+        $rows = $this->stagingRows('gl_entries', $dateFrom, $dateTo, $includeRecentChanges);
         $headerMeta = DB::table('d365_typed_records')
             ->where('entity_key', 'gl_journal_entries')
-            ->when($dateFrom, fn ($builder) => $builder->whereDate('accounting_date', '>=', $dateFrom))
-            ->when($dateTo, fn ($builder) => $builder->whereDate('accounting_date', '<=', $dateTo))
-            ->get(['source_key', 'accounting_date', 'journal_number', 'voucher'])
+            ->when($includeRecentChanges, function ($builder) use ($dateFrom, $dateTo): void {
+                $builder->where(function ($scope) use ($dateFrom, $dateTo): void {
+                    $scope->where(function ($dates) use ($dateFrom, $dateTo): void {
+                        if ($dateFrom) $dates->whereDate('accounting_date', '>=', $dateFrom);
+                        if ($dateTo) $dates->whereDate('accounting_date', '<=', $dateTo);
+                    })->orWhere('created_on', '>=', app(D365SyncService::class)->changeWatermark('gl_journal_entries', false));
+                });
+            }, fn ($builder) => $builder->when($dateFrom, fn ($query) => $query->whereDate('accounting_date', '>=', $dateFrom))->when($dateTo, fn ($query) => $query->whereDate('accounting_date', '<=', $dateTo)))
+            ->get(['source_key', 'accounting_date', 'journal_number', 'voucher', 'created_on'])
             ->mapWithKeys(fn ($row): array => [(string) $row->source_key => $row])
             ->all();
         $months = collect();
@@ -234,7 +246,7 @@ class D365AllocationService
                 if ($period !== 'unknown') $months->push($period);
                 $amount = $row->amount_accounting ?? $row->amount_reporting ?? 0;
                 $amountIdr = strtoupper((string) $row->currency) === 'IDR' ? $row->amount_transaction : null;
-                return ['batch_id' => $batch->id, 'journal_number' => $row->journal_number ?: ($header?->journal_number ?: $row->source_key), 'voucher' => $row->voucher ?: ($header?->voucher ?: null), 'entry_date' => $entryDate, 'year_closed' => 'No', 'account_name' => $account?->account_name ?: $row->account_name, 'description' => $row->description, 'currency' => $row->currency, 'fuel_quantity' => $row->quantity ?? 0, 'amount_txn' => $row->amount_transaction, 'amount_idr' => $amountIdr, 'amount' => $row->amount_accounting, 'amount_reporting' => $row->amount_reporting ?? $amount, 'posting_type' => $payload['PostingType'] ?? null, 'posting_layer' => $payload['PostingLayer'] ?? null, 'vendor_account' => $payload['VendorAccount'] ?? $payload['VendAccount'] ?? null, 'customer_account' => $payload['CustomerAccount'] ?? $payload['CustAccount'] ?? null, 'invoice_no' => $payload['Invoice'] ?? $payload['InvoiceId'] ?? null, 'main_account' => $accountCode, 'activity' => $dimensions['ACTIVITY'] ?? null, 'cash_flow' => $dimensions['CASH_FLOW'] ?? null, 'department' => $dimensions['DEPARTMENT'] ?? null, 'group_activity' => $dimensions['GROUP_ACTIVITY'] ?? null, 'location' => $dimensions['LOCATION'] ?? null, 'project' => $dimensions['PROJECT'] ?? null, 'project_name' => null, 'cost_center' => $dimensions['COST_CENTER'] ?? null, 'valuation_to' => $allocation['valuation_to'], 'costing_to' => $allocation['costing_to'], 'po_dt_number' => null, 'gjae_id' => is_numeric($row->source_key) ? $row->source_key : null, 'created_datetime' => $payload['CreatedDateTime'] ?? $payload['CreatedOn'] ?? null, 'period' => $period, 'source_type' => 'd365', 'source_key' => $row->source_key, 'd365_entity' => 'gl_entries', 'mapping_status' => $allocation['mapping_status'], 'created_at' => now(), 'updated_at' => now()];
+                return ['batch_id' => $batch->id, 'journal_number' => $row->journal_number ?: ($header?->journal_number ?: $row->source_key), 'voucher' => $row->voucher ?: ($header?->voucher ?: null), 'entry_date' => $entryDate, 'year_closed' => 'No', 'account_name' => $account?->account_name ?: $row->account_name, 'description' => $row->description, 'currency' => $row->currency, 'fuel_quantity' => $row->quantity ?? 0, 'amount_txn' => $row->amount_transaction, 'amount_idr' => $amountIdr, 'amount' => $row->amount_accounting, 'amount_reporting' => $row->amount_reporting ?? $amount, 'posting_type' => $payload['PostingType'] ?? null, 'posting_layer' => $payload['PostingLayer'] ?? null, 'vendor_account' => $payload['VendorAccount'] ?? $payload['VendAccount'] ?? null, 'customer_account' => $payload['CustomerAccount'] ?? $payload['CustAccount'] ?? null, 'invoice_no' => $payload['Invoice'] ?? $payload['InvoiceId'] ?? null, 'main_account' => $accountCode, 'activity' => $dimensions['ACTIVITY'] ?? null, 'cash_flow' => $dimensions['CASH_FLOW'] ?? null, 'department' => $dimensions['DEPARTMENT'] ?? null, 'group_activity' => $dimensions['GROUP_ACTIVITY'] ?? null, 'location' => $dimensions['LOCATION'] ?? null, 'project' => $dimensions['PROJECT'] ?? null, 'project_name' => null, 'cost_center' => $dimensions['COST_CENTER'] ?? null, 'valuation_to' => $allocation['valuation_to'], 'costing_to' => $allocation['costing_to'], 'po_dt_number' => null, 'gjae_id' => is_numeric($row->source_key) ? $row->source_key : null, 'created_datetime' => $payload['CreatedDateTime'] ?? $payload['CreatedOn'] ?? ($header?->created_on ?? null), 'period' => $period, 'source_type' => 'd365', 'source_key' => $row->source_key, 'd365_entity' => 'gl_entries', 'mapping_status' => $allocation['mapping_status'], 'created_at' => now(), 'updated_at' => now()];
             })->values()->all();
             if ($entries) DB::table('gl_entries')->upsert($entries, ['source_type', 'source_key'], array_values(array_diff(array_keys($entries[0]), ['id', 'source_type', 'source_key', 'created_at'])));
         }
