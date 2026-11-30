@@ -19,7 +19,7 @@ const formatNegativeNumbers = root => {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     const negativePattern = /(?:USD|IDR)\s*\([\d,]+(?:\.\d+)?%?\)|\([\d,]+(?:\.\d+)?%?\)/g;
     nodes.forEach(node => {
-        if (!node.nodeValue || node.parentElement?.closest('input,textarea,select,button,svg,script,style,.negative-number,.change-negative,.change-positive')) return;
+        if (!node.nodeValue || node.parentElement?.closest('input,textarea,select,button,svg,script,style,.negative-number,.change-negative,.change-positive,.production-period-delta')) return;
         const matches = [...node.nodeValue.matchAll(negativePattern)];
         if (!matches.length) return;
         const fragment = document.createDocumentFragment();
