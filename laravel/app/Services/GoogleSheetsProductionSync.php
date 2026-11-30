@@ -16,6 +16,7 @@ class GoogleSheetsProductionSync
             return ['rows'=>0,'details'=>0,'inventory_movements'=>0,'metrics'=>0,'periods'=>[],'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'partial'=>true];
         }
         $rows = $parsed['rows']; $details = $parsed['details']; $monthlyMetrics = $parsed['monthlyMetrics']; $productionPeriods = $parsed['productionPeriods']; $inventoryMovements = $parsed['inventoryMovements']; $dbCostSummary = $parsed['dbCostSummary']; $dbAccrualItems = $parsed['dbAccrualItems']; $dbDailyCogpParameters = $parsed['dbDailyCogpParameters']; $dbMiningBreakdown = $parsed['dbMiningBreakdown']; $dbEntityVolumes = $parsed['dbEntityVolumes']; $overheadAllocations = $parsed['overheadAllocations']; $washCostCategories = $parsed['washCostCategories']; $internalWaPeriods = $parsed['internalWaPeriods'];
+        if ($sourceStatuses['DB']['status'] !== 'success') $internalWaPeriods = $this->preserveExistingCostBreakdowns($internalWaPeriods);
         DB::transaction(function () use ($period, $rows, $details, $monthlyMetrics, $productionPeriods, $inventoryMovements, $dbCostSummary, $dbAccrualItems, $dbDailyCogpParameters, $dbMiningBreakdown, $dbEntityVolumes, $overheadAllocations, $washCostCategories, $internalWaPeriods, $sourceStatuses): void {
             $periodStart = $period.'-01';
             $periodEnd = \Carbon\Carbon::createFromFormat('Y-m', $period)->endOfMonth()->toDateString();
@@ -86,9 +87,10 @@ class GoogleSheetsProductionSync
         $parsed = $this->readAndParse();
         if ($parsed['sourceStatuses']['WA COGP-COGS']['status'] !== 'success') throw new RuntimeException($parsed['sourceStatuses']['WA COGP-COGS']['message']);
         $periods = $parsed['internalWaPeriods'];
+        if ($parsed['sourceStatuses']['DB']['status'] !== 'success') $periods = $this->preserveExistingCostBreakdowns($periods);
         $syncedAt = now();
         $this->persistInternalWaPeriods($periods, $syncedAt);
-        return ['periods'=>array_column($periods, 'period'),'rows'=>count($periods),'source'=>'Google Sheets · WA COGP-COGS','synced_at'=>$syncedAt->toIso8601String()];
+        return ['periods'=>array_column($periods, 'period'),'rows'=>count($periods),'source'=>'Google Sheets · WA COGP-COGS','cost_breakdown_source_status'=>$parsed['sourceStatuses']['DB']['status'],'synced_at'=>$syncedAt->toIso8601String()];
     }
 
     private function persistInternalWaPeriods(array $periods, $syncedAt = null, ?string $periodToReplace = null): void
@@ -110,6 +112,18 @@ class GoogleSheetsProductionSync
             DB::table('google_sheets_internal_wa_periods')->whereIn('period', $periodsToReplace)->delete();
             DB::table('google_sheets_internal_wa_periods')->insert($rows);
         });
+    }
+
+    private function preserveExistingCostBreakdowns(array $periods): array
+    {
+        foreach ($periods as &$item) {
+            $stored = DB::table('google_sheets_internal_wa_periods')->where('period', $item['period'])->value('payload');
+            if (!$stored) continue;
+            $previous = json_decode((string) $stored, true);
+            if (isset($previous['waCostBreakdown'])) $item['payload']['waCostBreakdown'] = $previous['waCostBreakdown'];
+        }
+        unset($item);
+        return $periods;
     }
 
     /** Refresh only the Google Sheets allocation snapshot without rewriting production or DB summary data. */
@@ -287,7 +301,7 @@ class GoogleSheetsProductionSync
             $waRows = $waResponse->json('values', []);
             $waPeriods = $selectedPeriod ? [$selectedPeriod] : array_keys($monthlyMetrics);
             $overheadAllocations = $this->parseWaOverheadAllocations($waRows, $waPeriods);
-            $internalWaPeriods = $this->parseInternalWaPeriods($waRows, $waPeriods);
+            $internalWaPeriods = $this->parseInternalWaPeriods($waRows, $waPeriods, $dbRows ?? []);
             $sourceStatuses['WA COGP-COGS'] = ['status'=>'success','message'=>'Sheet berhasil dibaca dan diproses.','rows'=>count($waRows)];
         } catch (\Throwable $error) {
             $overheadAllocations = $internalWaPeriods = [];
@@ -570,7 +584,7 @@ class GoogleSheetsProductionSync
     }
 
     /** Parse the live WA COGP-COGS roll-forward used by localhost:3000 Internal Cost/MT. */
-    private function parseInternalWaPeriods(array $rows, array $periods): array
+    private function parseInternalWaPeriods(array $rows, array $periods, array $dbRows = []): array
     {
         $sections = ['allocation'=>[], 'bua'=>[], 'wash'=>[], 'port'=>[], 'isp'=>[]];
         $section = 'allocation';
@@ -626,6 +640,7 @@ class GoogleSheetsProductionSync
             $column = $month + 1; // January is column C in WA COGP-COGS.
             $payload = ['openingBalances'=>$openingBalances];
             foreach ($sourceRows as $key=>$sourceRow) $payload[$key] = $this->number($sourceRow[$column] ?? null) ?? 0.0;
+            $payload['waCostBreakdown'] = $this->parseInternalWaCostBreakdown($dbRows, $period, $payload);
             $signal = ['coalGetting','buaToWP','buaToPort','wpToPort','portToIsp','portSales','ispSales','miningCostUSD','washActivityCostUSD','portLoadingCostUSD','overheadPoolUSD'];
             if (!array_filter($signal, static fn (string $key): bool => abs((float) $payload[$key]) > 1e-9)) continue;
             foreach ([['buaToWP','wpReceipt'],['buaToPort','portReceiptBua'],['wpToPort','portReceiptWp'],['portToIsp','ispReceipt']] as [$out,$in]) {
@@ -644,6 +659,44 @@ class GoogleSheetsProductionSync
         }
         if (!$records) throw new RuntimeException('WA COGP-COGS has no monthly activity to synchronize.');
         return $records;
+    }
+
+    /** Keep the 3000 activity crosswalk beside the WA month it reconciles to. */
+    private function parseInternalWaCostBreakdown(array $rows, string $period, array $waTotals): array
+    {
+        $groups = [
+            'washComponents'=>['total'=>'washActivityCostUSD','activities'=>['Coal Loading at ROM to WP','Coal Hauling ROM BUA to WP','Washplant']],
+            'portDirectComponents'=>['total'=>'portDirectRouteCostUSD','activities'=>['Coal Loading at ROM to Port','Coal Hauling ROM BUA to Port']],
+            'portWpComponents'=>['total'=>'portWpRouteCostUSD','activities'=>['Coal Loading at WP to Port','Coal Hauling WP to Port']],
+            'portHandlingComponents'=>['total'=>'portLoadingCostUSD','activities'=>['Loading BLC']],
+            'ispTransportComponents'=>['total'=>'ispTransportCostUSD','activities'=>['Transhipmet BP Port To ISP']],
+        ];
+        $column = 7 + (int) substr($period, 5, 2);
+        $result = ['complete'=>true,'missingActivities'=>[],'reconciliation'=>[]];
+        foreach ($groups as $key=>$definition) {
+            $result[$key] = [];
+            $sum = 0.0;
+            foreach ($definition['activities'] as $activity) {
+                $matches = array_values(array_filter($rows, static fn (array $row): bool =>
+                    trim((string) ($row[2] ?? '')) === $activity && strtoupper(trim((string) ($row[3] ?? ''))) === 'USD'
+                ));
+                if (!$matches) {
+                    $result[$key][] = ['label'=>$activity,'amountUSD'=>null];
+                    $result['missingActivities'][] = $activity;
+                    $result['complete'] = false;
+                    continue;
+                }
+                $amount = 0.0;
+                foreach ($matches as $match) $amount += $this->number($match[$column] ?? null) ?? 0.0;
+                $result[$key][] = ['label'=>$activity,'amountUSD'=>$amount];
+                $sum += $amount;
+            }
+            $expected = (float) ($waTotals[$definition['total']] ?? 0);
+            $difference = $expected - $sum;
+            $result['reconciliation'][$key] = ['sourceTotalKey'=>$definition['total'],'componentsUSD'=>$sum,'expectedUSD'=>$expected,'differenceUSD'=>$difference,'reconciled'=>abs($difference) <= 0.02];
+            if (abs($difference) > 0.02) $result['complete'] = false;
+        }
+        return $result;
     }
 
     private function parseDbCostSummary(array $rows, array $periods): array

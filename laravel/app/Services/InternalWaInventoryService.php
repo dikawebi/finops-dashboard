@@ -95,11 +95,12 @@ class InternalWaInventoryService
         $warningList = array_values(array_unique($validationWarnings));
         $sourceValues = $payloads[$period];
         $portRouteCost = (float) $sourceValues['portDirectRouteCostUSD'] + (float) $sourceValues['portWpRouteCostUSD'];
+        $waCosts = $this->costBreakdown($payloads, $mode === 'ytd' ? $requiredPeriods : [$period]);
 
         return [
             'available'=>true,'currency'=>'USD','amountScale'=>1,'mode'=>$mode,'period'=>$period,'periodKey'=>$period,
             'startPeriod'=>$requiredPeriods[0],'rangeStart'=>$mode === 'ytd' ? $requiredPeriods[0] : $period,
-            'reportType'=>'internal','reportBasis'=>'Internal inventory follows localhost:3000 WA COGP-COGS. Opening balances, monthly movements, and costs are read from the live Google Sheets tab; the October roll-forward does not use the September baseline or D365 GL costs.',
+            'reportType'=>'internal','reportBasis'=>'Internal inventory follows localhost:3000 WA COGP-COGS. Opening balances, movements, and stage totals come from the live WA COGP-COGS tab; activity-level cost details come from the live DB tab and reconcile to WA totals. This calculation does not use baseline or D365 GL costs.',
             'dataSource'=>'google-sheets-wa-cogp-cogs','dynamicSourceStatus'=>'active','quantitySource'=>'WA COGP-COGS',
             'costSource'=>'WA COGP-COGS','sourceSyncedAt'=>$sourceSyncedAt,
             'internalWASync'=>['source'=>'Google Sheets · WA COGP-COGS','syncedAt'=>$sourceSyncedAt],
@@ -124,6 +125,7 @@ class InternalWaInventoryService
                 'haulingWPToPortUSD'=>(float) $sourceValues['portWpRouteCostUSD'],
                 'portAddedCostUSD'=>$portRouteCost + (float) $sourceValues['portLoadingCostUSD'],
                 'portLoadingCostUSD'=>(float) $sourceValues['portLoadingCostUSD'],
+                'waCosts'=>$waCosts,
             ],
             'sourceRowCounts'=>['waPeriods'=>count($records)],
             'liveMovements'=>[
@@ -134,6 +136,63 @@ class InternalWaInventoryService
             ],
             'manualInputs'=>[],'manualSalesQtyMT'=>0,'manualSalesRevenueUSD'=>0,
         ];
+    }
+
+    private function costBreakdown(array $payloads, array $periods): array
+    {
+        $groups = [
+            'washComponents'=>['total'=>'washActivityCostUSD','activities'=>['Coal Loading at ROM to WP','Coal Hauling ROM BUA to WP','Washplant']],
+            'portDirectComponents'=>['total'=>'portDirectRouteCostUSD','activities'=>['Coal Loading at ROM to Port','Coal Hauling ROM BUA to Port']],
+            'portWpComponents'=>['total'=>'portWpRouteCostUSD','activities'=>['Coal Loading at WP to Port','Coal Hauling WP to Port']],
+            'portHandlingComponents'=>['total'=>'portLoadingCostUSD','activities'=>['Loading BLC']],
+            'ispTransportComponents'=>['total'=>'ispTransportCostUSD','activities'=>['Transhipmet BP Port To ISP']],
+        ];
+        $activities = array_values(array_unique(array_merge(...array_map(static fn (array $group): array => $group['activities'], $groups))));
+        $summaryRows = DB::table('db_cost_summary')->whereIn('period', $periods)->whereIn('activity', $activities)->get(['period','activity','amount']);
+        $summaryAmounts = [];
+        $knownSummaryActivities = [];
+        foreach ($summaryRows as $row) {
+            $key = $row->period.'|'.$row->activity;
+            $summaryAmounts[$key] = ($summaryAmounts[$key] ?? 0.0) + (float) $row->amount;
+            $knownSummaryActivities[$row->activity] = true;
+        }
+        $result = ['complete'=>true,'missingActivities'=>[],'reconciliation'=>[]];
+        foreach ($groups as $key=>$definition) {
+            $amounts = array_fill_keys($definition['activities'], 0.0);
+            $missing = array_fill_keys($definition['activities'], false);
+            $expected = $components = 0.0;
+            foreach ($periods as $month) {
+                $payload = $payloads[$month];
+                $hasSyncedBreakdown = array_key_exists('waCostBreakdown', $payload);
+                $breakdown = $payload['waCostBreakdown'] ?? null;
+                $rowsByLabel = collect($breakdown[$key] ?? [])->keyBy('label');
+                $reconciliation = $breakdown['reconciliation'][$key] ?? null;
+                $expected += (float) ($payload[$definition['total']] ?? 0);
+                $components += (float) ($reconciliation['componentsUSD'] ?? 0);
+                foreach ($definition['activities'] as $activity) {
+                    $row = $rowsByLabel->get($activity);
+                    if (is_array($row) && is_numeric($row['amountUSD'] ?? null)) {
+                        $amounts[$activity] += (float) $row['amountUSD'];
+                        continue;
+                    }
+                    // Older WA payloads predate the component crosswalk; use the same synced DB sheet rows as 3000.
+                    if (!$hasSyncedBreakdown && isset($knownSummaryActivities[$activity])) {
+                        $amounts[$activity] += (float) ($summaryAmounts[$month.'|'.$activity] ?? 0);
+                    } else $missing[$activity] = true;
+                }
+            }
+            $result[$key] = [];
+            foreach ($definition['activities'] as $activity) {
+                $result[$key][] = ['label'=>$activity,'amountUSD'=>$missing[$activity] ? null : $amounts[$activity]];
+                if ($missing[$activity]) $result['missingActivities'][] = $activity;
+            }
+            $difference = $expected - $components;
+            $result['reconciliation'][$key] = ['expectedUSD'=>$expected,'componentsUSD'=>$components,'differenceUSD'=>$difference,'reconciled'=>abs($difference) <= 0.02];
+            if (array_filter($missing) || abs($difference) > 0.02) $result['complete'] = false;
+            $result[$definition['total']] = $expected;
+        }
+        $result['missingActivities'] = array_values(array_unique($result['missingActivities']));
+        return $result;
     }
 
     private function calculateMonth(string $period, array $opening, array $data): array

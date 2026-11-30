@@ -1,14 +1,14 @@
 import '../css/production-map.css';
 // Geographic presentation only: quantities and costs are supplied by the overview.
-async function internalStageBreakdown(inventory, location, period, mode, api) {
+function internalStageBreakdown(inventory, location, period, mode) {
     const config = {
-        'Washing Plant': { stage:'washed', receipt:[['Received from BUA','bua','buaToWp']], groups:[{ label:'WP activity cost', activities:['Coal Loading at ROM to WP','Coal Hauling ROM BUA to WP','Washplant'], total:() => stageRows.find(row => row.type === 'cost' && row.source === 'Report Cost')?.valueUSD }] },
+        'Washing Plant': { stage:'washed', receipt:[['Received from BUA','bua','buaToWp']], groups:[{ key:'washComponents', totalKey:'washActivityCostUSD', label:'WP activity cost' }] },
         'BP Port': { stage:'port', receipt:[['Received from BUA','bua','buaToPort'],['Received from Washing Plant','washed','wpToPort']], groups:[
-            { label:'BUA to Port activity cost', activities:['Coal Loading at ROM to Port','Coal Hauling ROM BUA to Port'], total:() => inventory.costMapping?.haulingBUAToPortUSD },
-            { label:'WP to Port activity cost', activities:['Coal Loading at WP to Port','Coal Hauling WP to Port'], total:() => inventory.costMapping?.haulingWPToPortUSD },
-            { label:'Port handling cost', activities:['Loading BLC'], total:() => inventory.costMapping?.portLoadingCostUSD },
+            { key:'portDirectComponents', totalKey:'portDirectRouteCostUSD', label:'BUA to Port activity cost' },
+            { key:'portWpComponents', totalKey:'portWpRouteCostUSD', label:'WP to Port activity cost' },
+            { key:'portHandlingComponents', totalKey:'portLoadingCostUSD', label:'Port handling cost' },
         ] },
-        ISP: { stage:'kunz', receipt:[['Received from BP Port','port','portToIsp']], groups:[{ label:'Port to ISP transhipment', activities:['Transhipmet BP Port To ISP'], total:() => stageRows.find(row => row.type === 'cost' && row.label.endsWith('Port to ISP transhipment'))?.valueUSD }] },
+        ISP: { stage:'kunz', receipt:[['Received from BP Port','port','portToIsp']], groups:[{ key:'ispTransportComponents', totalKey:'ispTransportCostUSD', label:'Port to ISP transhipment' }] },
     }[location];
     const stageId = config?.stage;
     const stage = inventory?.stages?.find(item => item.id === stageId);
@@ -19,6 +19,7 @@ async function internalStageBreakdown(inventory, location, period, mode, api) {
     if (!opening || !Number.isFinite(Number(opening.valueUSD))) return null;
     const items = [{ label:'Opening inventory', qty:Number(opening.qtyMT || 0), amount:Number(opening.valueUSD) }];
     const movements = inventory.liveMovements || {};
+    const waCosts = inventory.costMapping?.waCosts;
     for (const [label, source, quantityKey] of config.receipt) {
         const row = stageRows.find(item => item.type === 'receipt' && item.source === source);
         const qty = movements[quantityKey];
@@ -26,33 +27,21 @@ async function internalStageBreakdown(inventory, location, period, mode, api) {
         if (!row && Number(qty) !== 0) return null;
         items.push({ label, qty:Number(qty), amount:Number(row?.valueUSD || 0) });
     }
-    const summary = await api(`/api/db-cost-summary?period=${period}&mode=${mode}`);
-    const components = (activities, total) => {
-        let sum = 0;
-        for (const activity of activities) {
-            const matching = (summary.rows || []).filter(row => row.activity === activity);
-            const values = matching.map(row => row.sourceMonths?.[period]);
-            if (!matching.length || values.some(value => value === null || value === undefined || !Number.isFinite(Number(value)))) return null;
-            const amount = values.reduce((subtotal, value) => subtotal + Number(value), 0);
-            items.push({ label:activity, qty:null, amount });
-            sum += amount;
-        }
-        return { sum, total:total() };
-    };
     for (const group of config.groups) {
-        const componentValues = components(group.activities, group.total);
-        const actual = componentValues?.total;
-        if (actual === null || actual === undefined || !Number.isFinite(Number(actual))) return null;
-        const difference = Number(actual) - componentValues.sum;
-        if (Math.abs(difference) > 0.01) items.push({ label:`${group.label} — other`, qty:null, amount:difference });
+        const componentValues = waCosts?.[group.key];
+        const reconciliation = waCosts?.reconciliation?.[group.key];
+        const actual = waCosts?.[group.totalKey];
+        if (!Array.isArray(componentValues) || !Number.isFinite(Number(actual)) || !reconciliation) return null;
+        for (const component of componentValues) items.push({ label:component.label, qty:null, amount:component.amountUSD === null ? null : Number(component.amountUSD) });
+        if (Math.abs(Number(reconciliation.differenceUSD)) > 0.01) items.push({ label:`${group.label} — reconciliation difference`, qty:null, amount:Number(reconciliation.differenceUSD) });
     }
     const overhead = stageRows.find(row => row.type === 'cost' && row.source === 'Internal allocation');
     if (!overhead || !Number.isFinite(Number(overhead.valueUSD))) return null;
     items.push({ label:'Allocated JKT & PC / ISP Rent', qty:null, amount:Number(overhead.valueUSD) });
     const qty = Number(stage.availableQtyMT);
     const total = Number(stage.availableValueUSD);
-    const difference = total - items.reduce((sum, item) => sum + item.amount, 0);
-    return { items, qty, total, rate: qty ? total / qty : null, difference };
+    const difference = total - items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    return { items, qty, total, rate: qty ? total / qty : null, difference, missingActivities:waCosts?.missingActivities || [], complete:waCosts?.complete === true };
 }
 
 export function mountProductionMap(panel, options) {
@@ -310,7 +299,7 @@ function attachMapPopover(panel, map, options) {
         if (['Washing Plant', 'BP Port', 'ISP'].includes(item.dataset.overviewCard)) {
             if (options.reportType !== 'internal') return null;
             const location = item.dataset.overviewCard;
-            const breakdown = await internalStageBreakdown(options.inventory, location, period, mode, api);
+            const breakdown = internalStageBreakdown(options.inventory, location, period, mode);
             if (!breakdown) {
                 const stageIds = location === 'Washing Plant' ? ['nonWash', 'washed', 'highAsh'] : location === 'BP Port' ? ['port', 'transitPort'] : ['kunz', 'transitKunz'];
                 const tableRows = stageIds.flatMap(id => {
@@ -335,9 +324,10 @@ function attachMapPopover(panel, map, options) {
             }
             const rows = breakdown.items.map(entry => [
                 entry.label,
-                `${entry.qty === null ? '—' : qty(entry.qty)} · USD ${number(entry.amount)} · ${breakdown.qty ? `USD ${flowRate(entry.amount / breakdown.qty)} / MT available` : '—'}`,
+                `${entry.qty === null ? '—' : qty(entry.qty)} · ${entry.amount === null ? '—' : `USD ${number(entry.amount)} · ${breakdown.qty ? `USD ${flowRate(entry.amount / breakdown.qty)} / MT available` : '—'}`}`,
             ]);
             if (Math.abs(breakdown.difference) > 0.01) rows.push(['Unreconciled difference', `USD ${number(breakdown.difference)}`]);
+            if (breakdown.missingActivities.length) rows.push(['Missing DB activity rows', breakdown.missingActivities.join(', ')]);
             rows.push(['Total available / WA COGP', `${qty(breakdown.qty)} · USD ${number(breakdown.total)} · ${breakdown.rate === null ? '—' : `USD ${flowRate(breakdown.rate)} / MT`}`]);
             const sections = [{ title: '', rows }];
             if (location === 'Washing Plant') {
