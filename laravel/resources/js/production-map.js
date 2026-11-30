@@ -140,6 +140,7 @@ export function mountProductionMap(panel, options) {
     for (const [key, [metricKey, activity]] of Object.entries(routeMetrics)) {
         const route = routes.querySelector(`[data-overview-route="${key}"]`);
         const currentVolume = options.dbMetrics?.[metricKey]?.value;
+        const previousVolume = options.previousDbMetrics?.[metricKey]?.value;
         const previousRate = options.previousPeriod ? routeRate(activity, options.previousPeriod) : null;
         const currentRate = routeRate(activity, options.period);
         const volumeDelta = comparisonMarkup('Route volume', currentVolume, previousVolume, 'MT');
