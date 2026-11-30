@@ -64,6 +64,15 @@ export function mountProductionMap(panel, options) {
     const [buaQuantity, buaRate = ''] = stockLine(buaStock).split(' · ');
     locations.insertAdjacentHTML('beforeend', card('Stockpile BUA', buaRate, 'Closing inventory', [['Closing stock', stockLine(buaStock)]], buaQuantity));
     const metricLabels = { 'Coal Mining': 'Coal getting', 'Pit Takalot': 'Coal getting', 'Pit North G': 'Coal getting', 'Stockpile BUA': 'Closing stock', 'Washing Plant': 'Clean coal', 'BP Port': 'Closing stock', 'ISP': 'Closing stock', 'Mother Vessel': 'Sales volume' };
+    const comparisonMarkup = (label, current, previous, unit) => {
+        if (current == null || previous == null || !Number.isFinite(Number(current)) || !Number.isFinite(Number(previous))) return '';
+        const change = Number(current) - Number(previous);
+        const percent = Number(previous) ? ` (${(Math.abs(change / Number(previous)) * 100).toFixed(1)}%)` : '';
+        const state = change > 0 ? 'is-positive' : change < 0 ? 'is-negative' : 'is-neutral';
+        const number = Number(Math.abs(change)).toLocaleString('en-US', { maximumFractionDigits: 2 });
+        const value = unit === 'MT' ? `${options.qty(Math.abs(change))} MT` : unit === 'USD/MT' ? `USD ${number} / MT` : number;
+        return `<span class="production-period-delta ${state}" title="${label}: ${current} vs ${previous}">${label}: ${Math.abs(change) < 0.005 ? `— Unchanged vs ${options.periodComparison?.label || ''}` : `${change > 0 ? '▲' : '▼'} ${value}${percent} vs ${options.periodComparison?.label || ''}`}</span>`;
+    };
     locations.querySelectorAll('[data-overview-card]').forEach(item => {
         item.querySelector('.overview-scene')?.remove();
         const label = document.createElement('span');
@@ -105,6 +114,10 @@ export function mountProductionMap(panel, options) {
             delta.title = `Cost per MT: USD ${options.flowRate(current)}; previous period: USD ${options.flowRate(previous)} / MT`;
             values.append(delta);
         }
+        for (const [label, currentValue, previousValue, unit] of options.metricComparisons?.[item.dataset.overviewCard] || []) {
+            const delta = comparisonMarkup(label, currentValue, previousValue, unit);
+            if (delta) values.insertAdjacentHTML('beforeend', delta);
+        }
     });
     panel.querySelector('.overview-flow-detail').setAttribute('aria-live', 'polite');
     map.insertAdjacentHTML('afterbegin', '<img class="production-landscape" src="/images/production-flow-map-v8.png" alt="North G pit connects by gravel road to BUA and Washing Plant. A continuous gravel haul road follows the inland route to BP Port. BP Port and ISP connect by barge along the central river; a separate ship route continues to the offshore Mother Vessel. BP Port uses a belt loading conveyor." width="1672" height="941"><div class="production-map-heading">Production flow <small>Illustrative geography · select a location for details</small></div>');
@@ -117,6 +130,38 @@ export function mountProductionMap(panel, options) {
     portRoutes.innerHTML = '<strong class="production-port-heading">Hauling to Port</strong>';
     ['buaPort', 'wpPort'].forEach(key => portRoutes.append(routes.querySelector(`[data-overview-route="${key}"]`)));
     routes.append(portRoutes);
+    const routeMetrics = {
+        buaWp: ['haulingBuaWp', 'Coal Hauling ROM BUA to WP'],
+        buaPort: ['haulingBuaPort', 'Coal Hauling ROM BUA to Port'],
+        wpPort: ['haulingWpPort', 'Coal Hauling WP to Port'],
+    };
+    const dbRows = options.dbCostSummary?.rows || [];
+    const volumeRows = options.dbCostSummary?.entityVolumes || [];
+    const routeRate = (activity, month) => {
+        const costs = dbRows.filter(row => row.activity === activity);
+        const volumes = volumeRows.filter(row => row.activity === activity);
+        if (!costs.length || !volumes.length) return null;
+        const costValues = costs.map(row => row.months?.[month]);
+        const volumeValues = volumes.map(row => row.months?.[month]);
+        if (costValues.some(value => value == null || !Number.isFinite(Number(value))) || volumeValues.some(value => value == null || !Number.isFinite(Number(value)))) return null;
+        const volume = volumeValues.reduce((sum, value) => sum + Number(value), 0);
+        return volume > 0 ? costValues.reduce((sum, value) => sum + Number(value), 0) / volume : null;
+    };
+    for (const [key, [metricKey, activity]] of Object.entries(routeMetrics)) {
+        const route = routes.querySelector(`[data-overview-route="${key}"]`);
+        const currentVolume = options.dbMetrics?.[metricKey]?.value;
+        const previousVolume = options.previousDbMetrics?.[metricKey]?.value;
+        const previousRate = options.previousPeriod ? routeRate(activity, options.previousPeriod) : null;
+        const currentRate = routeRate(activity, options.period);
+        const volumeDelta = comparisonMarkup('Route volume', currentVolume, previousVolume, 'MT');
+        const rateDelta = comparisonMarkup('Route cost per MT', currentRate, previousRate, 'USD/MT');
+        if (route && (volumeDelta || rateDelta)) {
+            const metrics = document.createElement('div');
+            metrics.className = 'production-route-comparisons';
+            metrics.innerHTML = `${volumeDelta}${rateDelta}`;
+            route.querySelector('summary')?.append(metrics);
+        }
+    }
     map.append(routes);
     map.insertAdjacentHTML('beforeend', '<svg class="production-shipping" viewBox="0 0 1672 941" aria-label="Separate river routes: barge from BP Port to ISP and ship from BP Port to Mother Vessel"><defs><marker id="production-ship-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e7ff"/></marker><marker id="production-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker></defs><path d="M1005 675 L1530 370" fill="none" stroke="#75e7ff" stroke-width="4" stroke-dasharray="12 9" marker-end="url(#production-ship-arrow)"/><text x="1440" y="430" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → Mother Vessel</text><path d="M970 628 L1365 445" fill="none" stroke="#ffd166" stroke-width="4" stroke-dasharray="9 8" marker-end="url(#production-barge-arrow)"/><text x="1170" y="555" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → ISP · Barge</text></svg>');
     attachMapPopover(panel, map, options);

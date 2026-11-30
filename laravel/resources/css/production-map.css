@@ -43,6 +43,9 @@
 .production-geography .production-period-delta.is-positive{color:#ff8585}
 .production-geography .production-period-delta.is-negative{color:#76e0a0}
 .production-geography .production-period-delta.is-neutral{color:#c5d2dc}
+.production-geography .overview-detail-card .production-period-delta{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.production-geography .production-route-comparisons{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 7px;padding:0!important;background:transparent!important;font-size:9px;color:#c5d2dc}
+.production-geography .production-route-comparisons .production-period-delta{font-size:9px;white-space:normal}
 .production-geography [data-overview-card="Washing Plant"],.production-geography [data-overview-card="BP Port"],.production-geography [data-overview-card="ISP"]{width:clamp(150px,13%,174px)}
 .production-geography [data-overview-card="Washing Plant"] summary,.production-geography [data-overview-card="BP Port"] summary,.production-geography [data-overview-card="ISP"] summary{min-height:102px;justify-content:center;gap:5px;padding:9px 11px}
 .production-geography [data-overview-card="Washing Plant"] .overview-card-values,.production-geography [data-overview-card="BP Port"] .overview-card-values,.production-geography [data-overview-card="ISP"] .overview-card-values{width:100%;align-items:center;gap:3px}
