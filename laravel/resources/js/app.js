@@ -113,6 +113,8 @@ function clearD365ProgressPanel() { document.querySelector('#d365ProgressPanel')
 function renderD365ProgressPanel(state, entities) {
     let panel = $('#d365ProgressPanel');
     if (!panel) { panel = document.createElement('section'); panel.id = 'd365ProgressPanel'; panel.className = 'd365-progress-panel'; document.body.appendChild(panel); }
+    const previousList = panel.querySelector('.d365-progress-list');
+    const listScrollTop = previousList ? previousList.scrollTop : Number(state.entityScrollTop || 0);
     const baseline = state.baseline || {};
     const logOf = item => item.last || item;
     const changed = entities.filter(item => (logOf(item)?.updated_at || null) !== (baseline[item.key] || null));
@@ -128,9 +130,26 @@ function renderD365ProgressPanel(state, entities) {
     const totalStaging = entities.reduce((total, item) => total + Number(item.staging_count || 0), 0);
     const resultClass = stopped ? 'is-stopped' : failed.length ? 'is-warning' : 'is-success';
     const resultLabel = stopped ? 'Sync stopped' : failed.length ? 'Sync finished with errors' : 'Sync completed successfully';
-    panel.innerHTML = `<div class="d365-progress-heading"><div><strong>D365 sync progress</strong><span>${esc(state.period || 'Selected month')} · ${finished ? resultLabel : 'Running'}</span></div><div class="d365-progress-actions"><button id="closeD365Progress" class="btn btn-outline" type="button">Close</button>${finished ? '' : '<button id="stopD365Progress" class="btn btn-danger" type="button">Stop Sync</button>'}</div></div>${finished ? `<div class="d365-progress-result ${resultClass}"><strong>${resultLabel}</strong><span>${completed.length} of ${entities.length} entities completed${failed.length ? ` · ${failed.length} failed` : ''}</span></div>` : ''}<div class="d365-progress-track"><i style="width:${finished ? 100 : percent}%"></i></div><p class="d365-progress-summary">${finished ? 'All entity operations have returned. Review the per-entity status below.' : `${completed.length} of ${entities.length} entities complete${running.length ? ` · Current: ${esc(running[0].label)}` : ''}`}</p><div class="d365-progress-numbers"><span>Staging <b>${qty(totalStaging)}</b></span><span>Fetched <b>${qty(totalFetched)}</b></span><span>Inserted <b>${qty(totalInserted)}</b></span><span>Updated <b>${qty(totalUpdated)}</b></span></div><div class="d365-progress-list">${entities.map(item => { const log = logOf(item); const current = changed.some(row => row.key === item.key); const status = current ? (log?.status || 'pending') : 'waiting'; return `<div><span>${esc(item.label)}<small>${qty(item.staging_count || 0)} staging · ${qty(log?.fetched || 0)} fetched · ${qty(log?.inserted || 0)} inserted · ${qty(log?.updated || 0)} updated${log?.message ? `<br>${esc(log.message)}` : ''}</small></span><b class="status ${status === 'success' ? 'online' : status === 'failed' || status === 'stopped' ? 'manual' : status === 'running' && current ? 'online' : 'manual'}">${esc(status)}</b></div>`; }).join('')}</div>`;
-    $('#closeD365Progress').addEventListener('click', () => { localStorage.removeItem(d365SyncStorageKey); clearD365ProgressPanel(); });
-    if (!finished) $('#stopD365Progress').addEventListener('click', async event => { event.currentTarget.disabled = true; state.stopRequested = true; writeD365SyncState(state); try { await fetch('/api/d365/sync/stop', { method: 'POST', headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' } }); } finally { await refreshD365Progress(); } });
+    const minimized = Boolean(state.minimized);
+    const heading = `<div class="d365-progress-heading"><div><strong>D365 sync progress</strong><span>${esc(state.period || 'Selected month')} · ${finished ? resultLabel : 'Running'}</span></div><div class="d365-progress-actions"><button id="${minimized ? 'expand' : 'minimize'}D365Progress" class="btn btn-outline" type="button" aria-label="${minimized ? 'Expand' : 'Minimize'} D365 sync progress">${minimized ? 'Expand' : 'Minimize'}</button>${finished ? '' : '<button id="stopD365Progress" class="btn btn-danger" type="button">Stop Sync</button>'}</div></div>`;
+    const track = `<div class="d365-progress-track"><i style="width:${finished ? 100 : percent}%"></i></div>`;
+    const entityList = `<div class="d365-progress-list">${entities.map(item => { const log = logOf(item); const current = changed.some(row => row.key === item.key); const status = current ? (log?.status || 'pending') : 'waiting'; return `<div><span>${esc(item.label)}<small>${qty(item.staging_count || 0)} staging · ${qty(log?.fetched || 0)} fetched · ${qty(log?.inserted || 0)} inserted · ${qty(log?.updated || 0)} updated${log?.message ? `<br>${esc(log.message)}` : ''}</small></span><b class="status ${status === 'success' ? 'online' : status === 'failed' || status === 'stopped' ? 'manual' : status === 'running' && current ? 'online' : 'manual'}">${esc(status)}</b></div>`; }).join('')}</div>`;
+    panel.innerHTML = `${heading}${minimized
+        ? `<div class="d365-progress-compact">${track}<span>${completed.length} of ${entities.length} entities complete${running.length ? ` · ${esc(running[0].label)}` : ''}</span></div>`
+        : `${finished ? `<div class="d365-progress-result ${resultClass}"><strong>${resultLabel}</strong><span>${completed.length} of ${entities.length} entities completed${failed.length ? ` · ${failed.length} failed` : ''}</span></div>` : ''}${track}<p class="d365-progress-summary">${finished ? 'All entity operations have returned. Review the per-entity status below.' : `${completed.length} of ${entities.length} entities complete${running.length ? ` · Current: ${esc(running[0].label)}` : ''}`}</p><div class="d365-progress-numbers"><span>Staging <b>${qty(totalStaging)}</b></span><span>Fetched <b>${qty(totalFetched)}</b></span><span>Inserted <b>${qty(totalInserted)}</b></span><span>Updated <b>${qty(totalUpdated)}</b></span></div>${entityList}`}`;
+    panel.classList.toggle('is-minimized', minimized);
+    const minimizeButton = $('#minimizeD365Progress') || $('#expandD365Progress');
+    minimizeButton?.addEventListener('click', () => {
+        state.minimized = !minimized;
+        writeD365SyncState(state);
+        renderD365ProgressPanel(state, entities);
+    });
+    const list = panel.querySelector('.d365-progress-list');
+    if (list) {
+        list.scrollTop = listScrollTop;
+        list.addEventListener('scroll', () => { state.entityScrollTop = list.scrollTop; writeD365SyncState(state); }, { passive: true });
+    }
+    if (!finished) $('#stopD365Progress')?.addEventListener('click', async event => { event.currentTarget.disabled = true; state.stopRequested = true; writeD365SyncState(state); try { await fetch('/api/d365/sync/stop', { method: 'POST', headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' } }); } finally { await refreshD365Progress(); } });
     if (finished) panel.classList.add('is-finished'); else panel.classList.remove('is-finished');
     return finished;
 }
