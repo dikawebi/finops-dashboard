@@ -311,10 +311,28 @@ function attachMapPopover(panel, map, options) {
             if (options.reportType !== 'internal') return null;
             const location = item.dataset.overviewCard;
             const breakdown = await internalStageBreakdown(options.inventory, location, period, mode, api);
-            if (!breakdown) return {
-                title: `${location} — WA Cost Breakdown`,
-                sections: [{ title: '', rows: [['WA COGP-COGS breakdown is unavailable', options.periodLabel || period]] }],
-            };
+            if (!breakdown) {
+                const stageIds = location === 'Washing Plant' ? ['nonWash', 'washed', 'highAsh'] : location === 'BP Port' ? ['port', 'transitPort'] : ['kunz', 'transitKunz'];
+                const tableRows = stageIds.flatMap(id => {
+                    const stage = options.inventory?.stages?.find(entry => entry.id === id);
+                    const sourceRows = stage?.rows || [];
+                    const periodRows = sourceRows.filter(row => String(row.label || '').startsWith(`${period} — `));
+                    const rows = mode === 'ytd' && periodRows.length ? periodRows : sourceRows;
+                    return rows.map(row => [
+                        stage.name || id, row.label,
+                        row.qtyMT == null ? '—' : `${detailQty(Number(row.qtyMT))} MT`,
+                        row.valueUSD == null ? '—' : `USD ${number(Number(row.valueUSD))}`,
+                        row.rateUSD == null ? '—' : `USD ${flowRate(Number(row.rateUSD))} / MT`,
+                        row.source || row.type || 'Google Sheets · WA COGP-COGS',
+                    ]);
+                });
+                return {
+                    title: `${location} — ${options.reportType === 'internal' ? 'WA COGP-COGS' : 'Inventory'} Movement & Cost`,
+                    columns: ['Location', 'Movement / cost detail', 'Quantity', 'Amount', 'Rate', 'Source'],
+                    tableRows,
+                    note: `Synchronized inventory roll-forward, ${options.periodLabel || period}. Showing available movement and cost rows; a separate activity-level breakdown is not present for every source row.`,
+                };
+            }
             const rows = breakdown.items.map(entry => [
                 entry.label,
                 `${entry.qty === null ? '—' : qty(entry.qty)} · USD ${number(entry.amount)} · ${breakdown.qty ? `USD ${flowRate(entry.amount / breakdown.qty)} / MT available` : '—'}`,
