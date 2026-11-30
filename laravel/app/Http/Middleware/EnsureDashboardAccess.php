@@ -34,6 +34,7 @@ class EnsureDashboardAccess
         'd365/sync' => ['integration'],
         'd365/sync/stop' => ['integration'],
         'd365/progress' => ['integration'],
+        'd365/history' => ['integration'],
         'd365/entities' => ['integration'],
         'd365/staging' => ['integration', 'mapping'],
         'd365/staging/import' => ['mapping'],

@@ -10,7 +10,7 @@
     "isEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-CjahmhxE.css",
+    "file": "assets/app-aW8To-Cb.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
@@ -26,7 +26,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-CNk67ARf.js",
+    "file": "assets/app-CK353NOc.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -35,7 +35,7 @@
     ]
   },
   "resources/js/language.js": {
-    "file": "assets/language-Cm6sQ8ZR.js",
+    "file": "assets/language-BC_irjk2.js",
     "name": "language",
     "src": "resources/js/language.js",
     "isEntry": true

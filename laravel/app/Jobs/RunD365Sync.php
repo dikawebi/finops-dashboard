@@ -15,46 +15,58 @@ class RunD365Sync implements ShouldQueue
     use Queueable;
     public int $tries = 1;
     public int $timeout = 1800;
-    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false, public readonly bool $includeRecentChanges = false) {}
+    public function __construct(public readonly string $entityKey = 'all', public readonly ?string $dateFrom = null, public readonly ?string $dateTo = null, public readonly bool $forceFull = false, public readonly bool $includeRecentChanges = false, public readonly ?int $batchId = null, public readonly string $trigger = 'manual') {}
     public function handle(D365SyncService $sync): void
     {
         if (!$sync->client()->enabled()) return;
-        $results = $this->entityKey === 'all'
-            ? $sync->syncAll(null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)
-            : (($entity = $sync->entityByKey($this->entityKey)) ? [$sync->syncEntity($entity, null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)] : []);
-        $glResult = collect($results)->firstWhere('entity.key', 'gl_entries') ?? collect($results)->firstWhere('entity', 'gl_entries');
-        $mainAccountsResult = collect($results)->firstWhere('entity.key', 'main_accounts') ?? collect($results)->firstWhere('entity', 'main_accounts');
-        if (!$sync->stopRequested() && ($mainAccountsResult['status'] ?? null) === 'success') {
-            app(D365AllocationService::class)->syncAccountHierarchy();
-        }
-        $findimResult = collect($results)->firstWhere('entity.key', 'mapping_valuation_by_findims') ?? collect($results)->firstWhere('entity', 'mapping_valuation_by_findims');
-        if (!$sync->stopRequested() && ($findimResult['status'] ?? null) === 'success') {
-            try {
+        $now = now();
+        $batchId = $this->batchId ?? DB::table('d365_sync_batches')->insertGetId(['trigger' => $this->trigger, 'entity_key' => $this->entityKey, 'date_from' => $this->dateFrom, 'date_to' => $this->dateTo, 'status' => 'queued', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => 'running', 'started_at' => $now, 'updated_at' => $now]);
+        $sync->setBatchId($batchId);
+        try {
+            $results = $this->entityKey === 'all'
+                ? $sync->syncAll(null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)
+                : (($entity = $sync->entityByKey($this->entityKey)) ? [$sync->syncEntity($entity, null, $this->dateFrom, $this->dateTo, $this->forceFull, $this->includeRecentChanges)] : []);
+            $mainAccountsResult = collect($results)->firstWhere('entity.key', 'main_accounts') ?? collect($results)->firstWhere('entity', 'main_accounts');
+            if (!$sync->stopRequested() && ($mainAccountsResult['status'] ?? null) === 'success') app(D365AllocationService::class)->syncAccountHierarchy();
+
+            $findimResult = collect($results)->firstWhere('entity.key', 'mapping_valuation_by_findims') ?? collect($results)->firstWhere('entity', 'mapping_valuation_by_findims');
+            if (!$sync->stopRequested() && ($findimResult['status'] ?? null) === 'success') {
                 $mappingImport = app(D365AllocationService::class)->replaceMappingsFromFindims();
-                $log = DB::table('d365_sync_logs')->where('entity_key', 'mapping_valuation_by_findims')->latest('id')->first();
+                $log = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('entity_key', 'mapping_valuation_by_findims')->latest('id')->first();
                 if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['message' => sprintf('Replaced %d allocation rules from D365 Findim mapping.', $mappingImport['rows']), 'updated_at' => now()]);
-            } catch (\Throwable $exception) {
-                $log = DB::table('d365_sync_logs')->where('entity_key', 'mapping_valuation_by_findims')->latest('id')->first();
-                if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'failed', 'message' => 'Allocation mapping replace failed: '.$exception->getMessage(), 'updated_at' => now()]);
-                throw $exception;
             }
-        }
-        if (!$sync->stopRequested() && $glResult && ($glResult['status'] ?? null) === 'success') {
-            $log = DB::table('d365_sync_logs')->where('entity_key', 'gl_entries')->latest('id')->first();
-            if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'running', 'progress_percent' => 99, 'message' => 'Importing GL staging into dashboard...', 'updated_at' => now()]);
-            try {
+
+            $writebackStatus = null;
+            $writebackMessage = null;
+            $glResult = collect($results)->firstWhere('entity.key', 'gl_entries') ?? collect($results)->firstWhere('entity', 'gl_entries');
+            if (!$sync->stopRequested() && $glResult && ($glResult['status'] ?? null) === 'success') {
+                $log = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('entity_key', 'gl_entries')->latest('id')->first();
+                if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'running', 'progress_percent' => 99, 'message' => 'Importing GL staging into dashboard...', 'updated_at' => now()]);
                 $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo, $this->includeRecentChanges);
                 $message = sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']);
                 $period = $this->selectedFullMonth();
                 if ($period !== null) {
-                    $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
-                    $message .= sprintf(' OVH %s updated: %d cells across %d tabs.', $period, $writeback['updatedCells'], count($writeback['sheets']));
+                    try {
+                        $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
+                        $writebackStatus = 'success';
+                        $writebackMessage = sprintf('%d cells updated across %d tabs.', $writeback['updatedCells'], count($writeback['sheets']));
+                        $message .= ' OVH '.$period.' updated: '.$writebackMessage;
+                    } catch (\Throwable $exception) {
+                        $writebackStatus = 'failed';
+                        $writebackMessage = $exception->getMessage();
+                        $message .= ' OVH writeback failed: '.$writebackMessage;
+                    }
                 }
                 if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'success', 'progress_percent' => 100, 'message' => $message, 'updated_at' => now()]);
-            } catch (\Throwable $exception) {
-                if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'failed', 'message' => 'GL import / OVH writeback failed: '.$exception->getMessage(), 'updated_at' => now()]);
-                throw $exception;
             }
+
+            $failed = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('status', 'failed')->count();
+            $status = $sync->stopRequested() ? 'stopped' : (($failed || $writebackStatus === 'failed') ? 'partial' : 'success');
+            DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $status, 'writeback_status' => $writebackStatus, 'writeback_message' => $writebackMessage, 'finished_at' => now(), 'updated_at' => now()]);
+        } catch (\Throwable $exception) {
+            DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $sync->stopRequested() ? 'stopped' : 'failed', 'error_message' => $exception->getMessage(), 'finished_at' => now(), 'updated_at' => now()]);
+            throw $exception;
         }
     }
 

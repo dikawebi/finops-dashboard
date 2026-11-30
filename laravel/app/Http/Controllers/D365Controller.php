@@ -79,12 +79,13 @@ class D365Controller extends Controller
             $forceFull = (bool) ($data['force_full'] ?? false);
             if ($forceFull) $this->sync->resetTransactionData();
             $this->sync->clearStop();
-            RunD365Sync::dispatch($entity, $data['date_from'] ?? null, $data['date_to'] ?? null, $forceFull);
+            $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'manual', 'entity_key' => $entity, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+            RunD365Sync::dispatch($entity, $data['date_from'] ?? null, $data['date_to'] ?? null, $forceFull, false, $batchId, 'manual');
             $this->sync->ensureQueueWorker();
         } finally {
             $lock->release();
         }
-        return ['queued' => true, 'entity' => $entity, 'force_full' => (bool) ($data['force_full'] ?? false)];
+        return ['queued' => true, 'batch_id' => $batchId, 'entity' => $entity, 'force_full' => (bool) ($data['force_full'] ?? false)];
     }
 
     public function stopSync(): array
@@ -92,7 +93,31 @@ class D365Controller extends Controller
         $this->sync->requestStop();
         $this->sync->clearTransactionStaging();
         DB::table('d365_sync_logs')->where('status', 'running')->update(['status' => 'stopped', 'message' => 'Sync dihentikan oleh user.', 'updated_at' => now()]);
+        DB::table('d365_sync_batches')->where('status', 'running')->update(['status' => 'stopped', 'finished_at' => now(), 'updated_at' => now()]);
         return ['stopped' => true];
+    }
+
+    public function history(Request $request): array
+    {
+        $filters = $request->validate(['period' => ['nullable', 'date_format:Y-m'], 'status' => ['nullable', 'in:queued,running,success,partial,failed,stopped']]);
+        $query = DB::table('d365_sync_batches')->orderByDesc('id');
+        if (!empty($filters['period'])) {
+            $start = $filters['period'].'-01';
+            $end = date('Y-m-t', strtotime($start));
+            $query->where(function ($range) use ($start, $end): void {
+                $range->where(function ($bounded) use ($start, $end): void {
+                    $bounded->whereDate('date_from', '<=', $end)->whereDate('date_to', '>=', $start);
+                })->orWhere(function ($unbounded) use ($start, $end): void {
+                    $unbounded->whereNull('date_from')->whereNull('date_to')->whereBetween('created_at', [$start, $end.' 23:59:59']);
+                });
+            });
+        }
+        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        $batches = $query->limit(40)->get();
+        $logs = DB::table('d365_sync_logs')->whereIn('batch_id', $batches->pluck('id'))->orderBy('id')->get()->groupBy('batch_id');
+        return ['batches' => $batches->map(function ($batch) use ($logs): array {
+            return ['id' => $batch->id, 'trigger' => $batch->trigger, 'entity_key' => $batch->entity_key, 'date_from' => $batch->date_from, 'date_to' => $batch->date_to, 'status' => $batch->status, 'writeback_status' => $batch->writeback_status, 'writeback_message' => $batch->writeback_message, 'error_message' => $batch->error_message, 'created_at' => $batch->created_at, 'started_at' => $batch->started_at, 'finished_at' => $batch->finished_at, 'logs' => ($logs->get($batch->id) ?? collect())->map(fn ($log): array => ['entity_key' => $log->entity_key, 'entity_name' => $log->entity_name, 'status' => $log->status, 'fetched' => (int) $log->fetched, 'inserted' => (int) $log->inserted, 'updated' => (int) $log->updated, 'message' => $log->message])->values()];
+        })->values()];
     }
 
     public function progress(): array

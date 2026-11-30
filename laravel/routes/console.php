@@ -39,8 +39,9 @@ Schedule::call(static function (): void {
             : $now->copy()->subDay()->toDateString();
 
         $sync->clearStop();
+        $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'auto', 'entity_key' => 'all', 'date_from' => $date, 'date_to' => $date, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+        RunD365Sync::dispatch('all', $date, $date, false, true, $batchId, 'auto');
         $sync->ensureQueueWorker();
-        RunD365Sync::dispatch('all', $date, $date, false, true);
 
         $settings['last_run_date'] = $now->toDateString();
         $settings['last_run_at'] = $now->toIso8601String();

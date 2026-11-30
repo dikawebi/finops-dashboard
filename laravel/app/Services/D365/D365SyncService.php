@@ -8,6 +8,9 @@ use Illuminate\Support\Str;
 
 class D365SyncService
 {
+    private ?int $batchId = null;
+
+    public function setBatchId(?int $batchId): void { $this->batchId = $batchId; }
     public const ENTITIES = [
         ['key' => 'gl_entries', 'label' => 'GL Account Entries', 'entity' => 'GeneralJournalAccountEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => null, 'company_field' => null],
         ['key' => 'gl_journal_entries', 'label' => 'GL Journal Entries', 'entity' => 'GeneralJournalEntryBiEntities', 'mode' => 'incremental', 'source_field' => 'SourceKey', 'date_field' => 'AccountingDate', 'created_field' => 'CreatedOn', 'company_field' => 'SubledgerVoucherDataAreaId'],
@@ -72,7 +75,7 @@ class D365SyncService
             return $this->syncPostedInventoryMovementEntries($entity, $dateFrom, $dateTo);
         }
 
-        $logId = DB::table('d365_sync_logs')->insertGetId(['entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'status' => 'running', 'created_at' => now(), 'updated_at' => now()]);
+        $logId = DB::table('d365_sync_logs')->insertGetId(['batch_id' => $this->batchId, 'entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'status' => 'running', 'created_at' => now(), 'updated_at' => now()]);
         $fetched = $inserted = $updated = $pages = 0;
         $maxSourceKey = null;
         try {
@@ -113,7 +116,7 @@ class D365SyncService
 
     private function syncPostedInventoryMovementEntries(array $entity, ?string $dateFrom, ?string $dateTo): array
     {
-        $logId = DB::table('d365_sync_logs')->insertGetId(['entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'status' => 'running', 'created_at' => now(), 'updated_at' => now()]);
+        $logId = DB::table('d365_sync_logs')->insertGetId(['batch_id' => $this->batchId, 'entity_key' => $entity['key'], 'entity_name' => $entity['entity'], 'status' => 'running', 'created_at' => now(), 'updated_at' => now()]);
         $fetched = 0;
         try {
             if (! $dateFrom || ! $dateTo) throw new D365Exception('Pilih periode tanggal untuk Inventory Movement Journal Entries.');
@@ -257,7 +260,7 @@ class D365SyncService
         if ($entity['date_field'] && $dateFrom) $dateFilters[] = $entity['date_field']." ge ".date('Y-m-d', strtotime($dateFrom));
         if ($entity['date_field'] && $dateTo) $dateFilters[] = $entity['date_field']." le ".date('Y-m-d', strtotime($dateTo));
         $changeFilters = [];
-        if ($includeRecentChanges && ($entity['created_field'] || $entity['modified_field'])) {
+        if ($includeRecentChanges && (!empty($entity['created_field']) || !empty($entity['modified_field']))) {
             $since = $this->changeWatermark($entity['key']);
             foreach (['created_field', 'modified_field'] as $fieldKey) {
                 if (!empty($entity[$fieldKey])) $changeFilters[] = $entity[$fieldKey].' ge '.$since;
