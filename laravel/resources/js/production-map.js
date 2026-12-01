@@ -419,7 +419,7 @@ function attachMapPopover(panel, map, options) {
                 const change = current.rate - prior.rate;
                 const percent = prior.rate ? `, ${Math.abs(change / prior.rate * 100).toFixed(1)}% ${change > 0 ? 'increase' : 'decrease'}` : '';
                 delta = Math.abs(change) < 0.005
-                    ? ` · Unchanged vs ${options.periodComparison?.label || options.previousPeriod}`
+                    ? ''
                     : ` · ${change > 0 ? '▲' : '▼'} USD ${flowRate(Math.abs(change))} / MT${percent} vs ${options.periodComparison?.label || options.previousPeriod}`;
             }
             return [entity, current.volume === null ? '—' : `${mt(current.volume)} · USD ${flowRate(current.rate)} / MT${delta}`];
