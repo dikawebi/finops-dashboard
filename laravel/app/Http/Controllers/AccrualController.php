@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 class AccrualController extends Controller
 {
-    private const CATEGORIES = ['Mining', 'Coal Hauling BUA to WP', 'Coal Hauling BUA to Port', 'Coal Hauling WP to Port', 'Washing Plant', 'BP PORT', 'GA', 'Selling Expense'];
+    private const CATEGORIES = ['Mining', 'Coal Hauling BUA to WP', 'Coal Hauling BUA to Port', 'Coal Hauling WP to Port', 'Washing Plant', 'BP PORT', 'Direct Expense - Mining', 'Direct Expense - Washing Plant', 'Direct Expense - Coal Hauling', 'Direct Expense - BP PORT', 'GA', 'Selling Expense'];
 
     public function store(Request $request)
     {
@@ -22,6 +22,7 @@ class AccrualController extends Controller
         ]);
         $account = CostAccount::where('account_code', $data['account_code'])->first();
         abort_unless($account && ! $account->is_parent && preg_match('/^[5-9]/', $account->account_code), 422, 'Choose a leaf cost account with code 5–9.');
+        abort_if(str_starts_with($data['category'], 'Direct Expense -') && preg_match('/^[7-9]/', $account->account_code), 422, 'Accounts 7–9 are reported as Finance Cost and cannot be assigned to a Direct Expense category.');
         abort_if($this->isPeriodClosed($data['period']), 423, 'Report Cost is closed for this period.');
 
         $amount = round((float) $data['qty'] * (float) $data['rate_usd'], 6);

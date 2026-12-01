@@ -300,3 +300,5 @@ body{min-height:100vh}.app-shell{display:flex;min-height:100vh;background:var(--
 .variance-table .remark-input.is-filled{background:#fffbea}.variance-table tbody .variance-value,.variance-table tbody td:nth-child(5),.variance-table tbody td:nth-child(6){color:#111827!important}
 .variance-table tbody .variance-static{color:#111827!important}.variance-table tfoot .variance-total-static{background:#f5f8fc!important;color:#111827!important}.variance-table tfoot .variance-total-static .variance-arrow.variance-increase{color:#c62828!important}.variance-table tfoot .variance-total-static .variance-arrow.variance-decrease{color:#16834b!important}
 .variance-table tbody .variance-static .negative-number,.variance-table tfoot .variance-total-static .negative-number{color:#111827!important}
+
+.accrual-field-hint{color:#71819a;font-size:10px;font-weight:500;line-height:1.35}

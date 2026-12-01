@@ -212,6 +212,18 @@ class CostMatrixService
         }
         if (in_array((string) $entry->main_account, ['6000003','6000004'], true)) $row['royaltyCost'] = bcadd($row['royaltyCost'], $amount, 6);
 
+        $directExpenseField = match ($costing) {
+            'direct expense - mining' => 'valMining',
+            'direct expense - washing plant' => 'valWP',
+            'direct expense - coal hauling' => 'valHauling',
+            'direct expense - bp port' => 'valPort',
+            default => null,
+        };
+        if ($directExpenseField !== null) {
+            $row[$directExpenseField] = bcadd($row[$directExpenseField], $amount, 6);
+            return;
+        }
+
         $isDirect = preg_replace('/[\s_-]+/', '', $costing) === 'directexpense';
         if ($isDirect) {
             if (str_contains($valuation, 'mining') || str_contains($valuation, 'pit')) $row['valMining'] = bcadd($row['valMining'], $amount, 6);
