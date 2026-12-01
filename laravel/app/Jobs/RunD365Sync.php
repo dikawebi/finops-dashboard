@@ -64,7 +64,54 @@ class RunD365Sync implements ShouldQueue
                 if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'success', 'progress_percent' => 100, 'message' => $message, 'updated_at' => now()]);
             }
 
-            $failed = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('status', 'failed')->count();
+            if ($this->trigger === 'auto' && !$sync->stopRequested()) {
+                $period = $this->automaticSheetsPeriod();
+                $sheetsLogId = DB::table('d365_sync_logs')->insertGetId([
+                    'batch_id' => $batchId,
+                    'entity_key' => 'google_sheets_production',
+                    'entity_name' => 'Google Sheets Production',
+                    'status' => 'running',
+                    'message' => "Refreshing production data for {$period}…",
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                try {
+                    $sheetsResult = app(GoogleSheetsProductionSync::class)->sync($period);
+                    $sourceStatuses = $sheetsResult['source_statuses'] ?? [];
+                    $successfulSources = collect($sourceStatuses)->where('status', 'success')->count();
+                    $failedSources = collect($sourceStatuses)->where('status', 'failed')->count();
+                    $sheetsStatus = $successfulSources === 0 ? 'failed' : ($failedSources > 0 ? 'partial' : 'success');
+                    $sourceSummary = collect($sourceStatuses)
+                        ->map(fn (array $source, string $name): string => "{$name}: {$source['status']}".(!empty($source['message']) ? " ({$source['message']})" : ''))
+                        ->implode('; ');
+                    $sheetsMessage = sprintf(
+                        '%s sync for %s: %d production rows, %d detail rows, %d inventory movements. %s',
+                        $sheetsStatus === 'success' ? 'Completed' : ucfirst($sheetsStatus),
+                        $period,
+                        (int) ($sheetsResult['rows'] ?? 0),
+                        (int) ($sheetsResult['details'] ?? 0),
+                        (int) ($sheetsResult['inventory_movements'] ?? 0),
+                        $sourceSummary
+                    );
+                    DB::table('d365_sync_logs')->where('id', $sheetsLogId)->update([
+                        'status' => $sheetsStatus,
+                        'fetched' => (int) ($sheetsResult['rows'] ?? 0),
+                        'inserted' => (int) ($sheetsResult['rows'] ?? 0),
+                        'progress_percent' => 100,
+                        'message' => $sheetsMessage,
+                        'updated_at' => now(),
+                    ]);
+                } catch (\Throwable $exception) {
+                    DB::table('d365_sync_logs')->where('id', $sheetsLogId)->update([
+                        'status' => 'failed',
+                        'message' => $exception->getMessage(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            $failed = DB::table('d365_sync_logs')->where('batch_id', $batchId)->whereIn('status', ['failed', 'partial'])->count();
             $status = $sync->stopRequested() ? 'stopped' : (($failed || $writebackStatus === 'failed') ? 'partial' : 'success');
             DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $status, 'writeback_status' => $writebackStatus, 'writeback_message' => $writebackMessage, 'finished_at' => now(), 'updated_at' => now()]);
         } catch (\Throwable $exception) {
@@ -86,5 +133,11 @@ class RunD365Sync implements ShouldQueue
 
         if (!$from || !$to || $from->day !== 1 || $to->format('Y-m') !== $from->format('Y-m') || $to->day !== $from->daysInMonth) return null;
         return $from->format('Y-m');
+    }
+
+    private function automaticSheetsPeriod(): string
+    {
+        $date = $this->dateFrom ?: now('Asia/Jakarta')->toDateString();
+        return Carbon::parse($date, 'Asia/Jakarta')->format('Y-m');
     }
 }
