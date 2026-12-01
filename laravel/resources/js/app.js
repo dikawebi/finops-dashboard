@@ -1532,7 +1532,7 @@ async function configuration() {
     const data = await api('/api/config');
     const label = key => key.replace(/([A-Z])/g, ' $1').replace(/^./, value => value.toUpperCase());
     const editable = {
-        system: ['companyName', 'currency', 'currencyUnit', 'periodYear', 'periodMonth', 'amountScale'],
+        system: ['companyName', 'currency', 'currencyUnit', 'amountScale'],
         d365Config: ['enabled', 'entityName', 'syncIntervalMinutes', 'autoSync'],
         sheetsConfig: ['enabled', 'spreadsheetId', 'sheetName', 'range', 'syncIntervalMinutes', 'autoSync', 'gid'],
     };
@@ -1560,13 +1560,13 @@ async function configuration() {
         return `<div class="config-editor"><input data-config-input="true" data-config-key="${esc(section)}" data-config-field="${esc(key)}" type="${inputType}" ${inputValue}></div>`;
     };
     const sections = Object.entries(data || {}).filter(([section]) => !['d365Config', 'sheetsConfig', 'sheetsSync', 'inventorySetup'].includes(section)).map(([section, values]) => {
-        const rows = Object.entries(values && typeof values === 'object' && !Array.isArray(values) ? values : { value: values }).map(([key, value]) => {
+        const rows = Object.entries(values && typeof values === 'object' && !Array.isArray(values) ? values : { value: values }).filter(([key]) => !(section === 'system' && ['periodYear', 'periodMonth'].includes(key))).map(([key, value]) => {
             const canEdit = editable[section]?.includes(key) && (typeof value !== 'object' || value === null);
             return `<tr><th>${esc(label(key))}</th><td>${canEdit ? editor(section, key, value) : display(key, value)}</td></tr>`;
         }).join('');
         return `<section class="table-card config-card"><div class="card-title">${esc(label(section))}</div><div class="table-responsive"><table class="table-accounting config-table"><tbody>${rows || '<tr><td colspan="2">No configuration available.</td></tr>'}</tbody></table></div></section>`;
     }).join('');
-    $('#pageContent').innerHTML = `${sectionHeader('Configuration', 'System, connector, and period settings used by the dashboard.', `<span class="config-source">Source: /api/config</span>`)}<p class="financial-notice">Editable fields are marked with an input. Sensitive credentials and nested setup details remain read-only.</p><div class="config-actions"><button id="configSaveAll" class="btn btn-primary" type="button">Save All Changes</button><p id="config-status" class="config-status" aria-live="polite"></p></div><div class="config-grid">${sections || '<div class="table-card error-card">No configuration available.</div>'}</div>`;
+    $('#pageContent').innerHTML = `${sectionHeader('Configuration', 'Company and reporting display settings used by the dashboard.', `<span class="config-source">Source: /api/config</span>`)}<p class="financial-notice">Editable fields are marked with an input. Sensitive credentials and nested setup details remain read-only.</p><div class="config-actions"><button id="configSaveAll" class="btn btn-primary" type="button">Save All Changes</button><p id="config-status" class="config-status" aria-live="polite"></p></div><div class="config-grid">${sections || '<div class="table-card error-card">No configuration available.</div>'}</div>`;
     $('#configSaveAll').addEventListener('click', async event => {
         const button = event.currentTarget;
         const inputs = [...document.querySelectorAll('[data-config-input]')];

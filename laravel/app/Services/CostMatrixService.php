@@ -28,7 +28,7 @@ class CostMatrixService
         $reportType = $reportType === 'internal' ? 'internal' : 'external';
         $periods = $this->periods($period, $mode);
         $fingerprint = $this->sourceFingerprint($periods);
-        $key = 'cost-matrix:'.hash('sha256', $period.'|'.$mode.'|'.(int) $includeAccruals.'|'.$reportType.'|'.$fingerprint);
+        $key = 'cost-matrix:'.hash('sha256', 'live-accrual-range-v2|'.$period.'|'.$mode.'|'.(int) $includeAccruals.'|'.$reportType.'|'.$fingerprint);
         return Cache::remember($key, now()->addSeconds(60), function () use ($period, $mode, $includeAccruals, $reportType): array {
             $data = $this->compute($period, $mode, $includeAccruals);
             if ($reportType === 'internal') $this->applyInternalRules($data);
@@ -382,23 +382,19 @@ class CostMatrixService
         $historyFile = base_path('../data_snapshot/extracted/automatic_accrual_history.json');
         $historyData = is_file($historyFile) ? (json_decode(file_get_contents($historyFile), true, 512, JSON_THROW_ON_ERROR)['periods'] ?? []) : [];
         $dbHistory = AccrualHistory::whereIn('period', $periods)->get()->keyBy('period');
-        $system = SystemConfig::get('system', []);
-        $activePeriod = is_array($system) && !empty($system['periodYear']) && !empty($system['periodMonth'])
-            ? sprintf('%04d-%02d', (int) $system['periodYear'], (int) $system['periodMonth'])
-            : null;
-        $liveAccruals = $activePeriod !== null && in_array($activePeriod, $periods, true)
-            ? \Illuminate\Support\Facades\DB::table('db_accrual_items')->where('period', $activePeriod)->get()
-            : collect();
-        $hasLiveAccruals = $liveAccruals->isNotEmpty();
-        if ($hasLiveAccruals) $entries = array_merge($entries, $this->liveAutomaticAccrualEntries($activePeriod, $liveAccruals));
-        if ($hasLiveAccruals && count(array_filter($periods, static fn (string $month): bool => $month !== $activePeriod)) === 0) {
-            return $this->excludeAccrualsAlreadyPostedToD365($entries);
-        }
+        $liveAccruals = DB::table('db_accrual_items')->whereIn('period', $periods)->get()->groupBy('period');
         foreach ($periods as $month) {
-            // The selected, synced month is recalculated from the current Sheets DB rows.
-            // Prior months can use saved DB payloads. JSON snapshots are limited
-            // to periods before the live-data cutover (October 2026).
-            if ($month === $activePeriod && $hasLiveAccruals) continue;
+            // Use synchronized Sheets rows for every requested live month. The
+            // report period/range is authoritative; system display settings do
+            // not decide which month's accruals are included.
+            $monthLiveAccruals = $liveAccruals->get($month, collect());
+            if ($monthLiveAccruals->isNotEmpty()) {
+                $entries = array_merge($entries, $this->liveAutomaticAccrualEntries($month, $monthLiveAccruals));
+                continue;
+            }
+
+            // Older periods can use saved DB payloads or historical snapshots.
+            // JSON snapshots remain limited to periods before October 2026.
             $savedHistory = $dbHistory->get($month)?->payload;
             $snapshot = $savedHistory ?? ($month < '2026-10' ? ($historyData[$month] ?? []) : []);
             foreach ((array) $snapshot as $row) $entries[] = $row + [

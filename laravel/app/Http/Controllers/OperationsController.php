@@ -41,7 +41,7 @@ class OperationsController extends Controller
             'value' => ['present'],
         ]);
         $editable = [
-            'system' => ['companyName', 'currency', 'currencyUnit', 'periodYear', 'periodMonth', 'amountScale'],
+            'system' => ['companyName', 'currency', 'currencyUnit', 'amountScale'],
             'd365Config' => ['enabled', 'entityName', 'syncIntervalMinutes', 'autoSync'],
             'sheetsConfig' => ['enabled', 'spreadsheetId', 'sheetName', 'range', 'syncIntervalMinutes', 'autoSync', 'gid'],
             'inventorySetup' => ['valuationMethod'],
@@ -51,7 +51,7 @@ class OperationsController extends Controller
         if (!is_array($config)) $config = [];
         $value = $payload['value'];
         if (in_array($payload['field'], ['enabled', 'autoSync'], true)) $value = filter_var($value, FILTER_VALIDATE_BOOLEAN);
-        if (in_array($payload['field'], ['periodYear', 'periodMonth', 'amountScale', 'syncIntervalMinutes'], true)) $value = is_numeric($value) ? (int) $value : 0;
+        if (in_array($payload['field'], ['amountScale', 'syncIntervalMinutes'], true)) $value = is_numeric($value) ? (int) $value : 0;
         $config[$payload['field']] = $value;
         SystemConfig::put($payload['key'], $config);
         return response()->json(['success'=>true,'data'=>[$payload['key'] => $config]]);
