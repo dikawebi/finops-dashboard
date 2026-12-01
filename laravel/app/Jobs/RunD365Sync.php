@@ -41,15 +41,17 @@ class RunD365Sync implements ShouldQueue
 
             $writebackStatus = null;
             $writebackMessage = null;
+            $glImported = false;
             $glResult = collect($results)->firstWhere('entity.key', 'gl_entries') ?? collect($results)->firstWhere('entity', 'gl_entries');
             if (!$sync->stopRequested() && $glResult && ($glResult['status'] ?? null) === 'success') {
                 $log = DB::table('d365_sync_logs')->where('batch_id', $batchId)->where('entity_key', 'gl_entries')->latest('id')->first();
                 if ($log) DB::table('d365_sync_logs')->where('id', $log->id)->update(['status' => 'running', 'progress_percent' => 99, 'message' => 'Importing GL staging into dashboard...', 'updated_at' => now()]);
                 $import = app(D365AllocationService::class)->importStaging($this->dateFrom, $this->dateTo, $this->includeRecentChanges, $overlapSince);
+                $glImported = true;
                 DB::table('d365_sync_batches')->where('id', $batchId)->update(['overlap_rows' => $import['overlap_rows']]);
                 $message = sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']);
                 $period = $this->selectedFullMonth();
-                if ($period !== null) {
+                if ($this->trigger !== 'auto' && $period !== null) {
                     try {
                         $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
                         $writebackStatus = 'success';
@@ -66,6 +68,7 @@ class RunD365Sync implements ShouldQueue
 
             if ($this->trigger === 'auto' && !$sync->stopRequested()) {
                 $period = $this->automaticSheetsPeriod();
+                $sheetsStatus = 'failed';
                 $sheetsLogId = DB::table('d365_sync_logs')->insertGetId([
                     'batch_id' => $batchId,
                     'entity_key' => 'google_sheets_production',
@@ -109,6 +112,51 @@ class RunD365Sync implements ShouldQueue
                         'updated_at' => now(),
                     ]);
                 }
+
+                $ovhLogId = DB::table('d365_sync_logs')->insertGetId([
+                    'batch_id' => $batchId,
+                    'entity_key' => 'ovh_writeback',
+                    'entity_name' => 'Google Sheets OVH Writeback',
+                    'status' => 'running',
+                    'message' => "Preparing Report Cost MTD for {$period}…",
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                $writeback = [];
+                if ($sync->stopRequested()) {
+                    $writebackStatus = 'skipped';
+                    $writebackMessage = 'Skipped because the sync was stopped before the OVH writeback.';
+                } elseif (!$glImported || ($glResult['status'] ?? null) !== 'success') {
+                    $writebackStatus = 'skipped';
+                    $writebackMessage = 'Skipped because D365 GL sync or import did not succeed.';
+                } elseif ($sheetsStatus !== 'success') {
+                    $writebackStatus = 'skipped';
+                    $writebackMessage = "Skipped because Google Sheets production sync was {$sheetsStatus}; OVH was not overwritten.";
+                } else {
+                    try {
+                        $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
+                        $writebackStatus = 'success';
+                        $writebackMessage = sprintf('%d cells updated across %d tabs.', $writeback['updatedCells'], count($writeback['sheets']));
+                    } catch (\Throwable $exception) {
+                        $writebackStatus = 'failed';
+                        $writebackMessage = $exception->getMessage();
+                    }
+                }
+
+                DB::table('d365_sync_logs')->where('id', $ovhLogId)->update([
+                    'status' => $writebackStatus,
+                    'fetched' => $writebackStatus === 'success' ? (int) ($writeback['updatedCells'] ?? 0) : 0,
+                    'updated' => $writebackStatus === 'success' ? (int) ($writeback['updatedCells'] ?? 0) : 0,
+                    'progress_percent' => 100,
+                    'message' => $writebackMessage,
+                    'updated_at' => now(),
+                ]);
+                DB::table('d365_sync_batches')->where('id', $batchId)->update([
+                    'writeback_status' => $writebackStatus,
+                    'writeback_message' => $writebackMessage,
+                    'updated_at' => now(),
+                ]);
             }
 
             $failed = DB::table('d365_sync_logs')->where('batch_id', $batchId)->whereIn('status', ['failed', 'partial'])->count();
