@@ -19,6 +19,7 @@ use App\Services\D365\D365AllocationService;
 use App\Services\DailyCogpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -387,7 +388,11 @@ class DashboardController extends Controller
     {
         [$period, $mode] = $this->periodMode($request);
         $sync = SystemConfig::get('sheetsSync', []);
-        $syncedPeriods = $sync['db_cost_periods'] ?? [];
+        $yearStartLive = substr($period, 0, 4).'-10';
+        $configuredPeriods = array_filter((array) ($sync['db_cost_periods'] ?? []), static fn (string $month): bool => $month >= $yearStartLive && $month <= $period);
+        $storedPeriods = DbCostSummary::query()->whereBetween('period', [$yearStartLive, $period])->distinct()->orderBy('period')->pluck('period')->all();
+        $syncedPeriods = array_values(array_unique(array_merge($configuredPeriods, $storedPeriods)));
+        sort($syncedPeriods);
         if (in_array($period, $syncedPeriods, true)) {
             // This endpoint also feeds the month-range table, so return every
             // synchronized month through the selected period for both modes.
@@ -524,12 +529,22 @@ class DashboardController extends Controller
                 'months' => $months,
             ];
         }, $payload['rows'] ?? []);
+        $volumePeriods = $mode === 'ytd'
+            ? array_map(static fn (int $month): string => substr($period, 0, 4).'-'.str_pad((string) $month, 2, '0', STR_PAD_LEFT), range(1, (int) substr($period, 5, 2)))
+            : [$period];
+        $volumeGroups = [];
+        foreach (DB::table('db_entity_volumes')->whereIn('period', $volumePeriods)->get(['period','entity','activity','qty']) as $volume) {
+            $key = json_encode([$volume->entity, $volume->activity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$volume->entity,'activity'=>$volume->activity,'months'=>[]];
+            $volumeGroups[$key]['months'][$volume->period] = (float) ($volumeGroups[$key]['months'][$volume->period] ?? 0) + (float) $volume->qty;
+        }
 
         return response()->json(['success' => true, 'data' => [
             'period' => $period,
             'mode' => $mode,
             'dataSource' => 'db-cost-summary baseline',
             'rows' => $rows,
+            'entityVolumes' => array_values($volumeGroups),
             'remarks' => $payload['remarks'] ?? [],
             'glOverheadPeriods' => $payload['glOverheadPeriods'] ?? [],
         ]]);

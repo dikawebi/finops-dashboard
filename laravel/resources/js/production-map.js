@@ -1,5 +1,41 @@
 import '../css/production-map.css';
 // Geographic presentation only: quantities and costs are supplied by the overview.
+function routeStats(summary, activity, months, selectedEntity = null) {
+    const entities = selectedEntity ? [selectedEntity] : ['HRS', 'BP', 'SMA'];
+    const costRows = summary?.rows || [];
+    const volumeRows = summary?.entityVolumes || [];
+    let totalCost = 0, totalVolume = 0;
+    for (const month of months) for (const entity of entities) {
+        const costs = costRows.filter(row => row.activity === activity && row.entity === entity);
+        const volumes = volumeRows.filter(row => row.activity === activity && row.entity === entity);
+        if (volumes.length > 1) return { rate:null, volume:null };
+        const costValues = costs.map(row => row.months?.[month]);
+        const costValue = costs.length && costValues.every(value => value != null && Number.isFinite(Number(value)))
+            ? costValues.reduce((sum, value) => sum + Number(value), 0)
+            : null;
+        const volumeValue = volumes.length ? volumes[0].months?.[month] : null;
+        const cost = costValue == null ? null : Number(costValue);
+        const volume = volumeValue == null ? null : Number(volumeValue);
+        if ((cost !== null && !Number.isFinite(cost)) || (volume !== null && !Number.isFinite(volume))) return { rate:null, volume:null };
+        if (volume === null) {
+            if (cost !== null && Math.abs(cost) > 0.000001) return { rate:null, volume:null };
+            continue;
+        }
+        if (volume < 0 || (volume === 0 && cost !== null && Math.abs(cost) > 0.000001)) return { rate:null, volume:null };
+        if (volume === 0) continue;
+        if (cost === null) return { rate:null, volume:null };
+        totalCost += cost;
+        totalVolume += volume;
+    }
+    return { rate:totalVolume > 0 ? totalCost / totalVolume : null, volume:totalVolume > 0 ? totalVolume : null };
+}
+
+function comparisonMonths(selectedPeriod, selectedMode) {
+    return selectedMode === 'ytd'
+        ? Array.from({ length:Number(selectedPeriod.slice(5)) }, (_, index) => `${selectedPeriod.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`)
+        : [selectedPeriod];
+}
+
 function internalStageBreakdown(inventory, location, period, mode) {
     const config = {
         'Washing Plant': { stage:'washed', receipt:[['Received from BUA','bua','buaToWp']], groups:[{ key:'washComponents', totalKey:'washActivityCostUSD', label:'WP activity cost' }] },
@@ -132,24 +168,18 @@ export function mountProductionMap(panel, options) {
         buaPort: ['haulingBuaPort', 'Coal Hauling ROM BUA to Port'],
         wpPort: ['haulingWpPort', 'Coal Hauling WP to Port'],
     };
-    const dbRows = options.dbCostSummary?.rows || [];
-    const volumeRows = options.dbCostSummary?.entityVolumes || [];
-    const routeRate = (activity, month) => {
-        const costs = dbRows.filter(row => row.activity === activity);
-        const volumes = volumeRows.filter(row => row.activity === activity);
-        if (!costs.length || !volumes.length) return null;
-        const costValues = costs.map(row => row.months?.[month]);
-        const volumeValues = volumes.map(row => row.months?.[month]);
-        if (costValues.some(value => value == null || !Number.isFinite(Number(value))) || volumeValues.some(value => value == null || !Number.isFinite(Number(value)))) return null;
-        const volume = volumeValues.reduce((sum, value) => sum + Number(value), 0);
-        return volume > 0 ? costValues.reduce((sum, value) => sum + Number(value), 0) / volume : null;
+    const validatedRouteRate = (summary, activity, selectedPeriod, selectedMode, expectedVolume) => {
+        const stats = routeStats(summary, activity, comparisonMonths(selectedPeriod, selectedMode));
+        return stats.rate === null || expectedVolume == null || Math.abs(stats.volume - Number(expectedVolume)) >= 0.5 ? null : stats.rate;
     };
     for (const [key, [metricKey, activity]] of Object.entries(routeMetrics)) {
         const route = routes.querySelector(`[data-overview-route="${key}"]`);
         const currentVolume = options.dbMetrics?.[metricKey]?.value;
         const previousVolume = options.previousDbMetrics?.[metricKey]?.value;
-        const previousRate = options.previousPeriod ? routeRate(activity, options.previousPeriod) : null;
-        const currentRate = routeRate(activity, options.period);
+        const currentRate = validatedRouteRate(options.dbCostSummary, activity, options.period, options.mode, currentVolume);
+        const previousRate = options.previousPeriod
+            ? validatedRouteRate(options.previousDbCostSummary, activity, options.previousPeriod, options.mode, previousVolume)
+            : null;
         const volumeDelta = comparisonMarkup('Route volume', currentVolume, previousVolume, 'MT');
         const rateDelta = comparisonMarkup('Route cost per MT', currentRate, previousRate, 'USD/MT');
         if (route && (volumeDelta || rateDelta)) {
@@ -180,6 +210,14 @@ function attachMapPopover(panel, map, options) {
         const detailQty = options.detailQty || qty;
         const stock = id => stages.find(stage => stage.id === id);
         const mt = value => value == null ? '—' : `${detailQty(value)} MT`;
+        const detailMonths = comparisonMonths(period, mode);
+        const summaryAmount = row => {
+            if (!row) return null;
+            const value = row.sourceAmount ?? row.amount ?? (mode === 'ytd'
+                ? detailMonths.reduce((sum, month) => sum + Number(row.sourceMonths?.[month] ?? row.months?.[month] ?? 0), 0)
+                : row.sourceMonths?.[period] ?? row.months?.[period]);
+            return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+        };
         const ledgerRows = stageIds => stageIds.flatMap(id => {
             const stage = stock(id);
             return (stage?.rows || []).map(row => [
@@ -196,7 +234,6 @@ function attachMapPopover(panel, map, options) {
             const [costSummary, matrix] = await Promise.all([costsPromise, matrixPromise]);
             const months = mode === 'ytd' ? Array.from({length:Number(period.slice(5))}, (_, index) => `${period.slice(0,4)}-${String(index+1).padStart(2,'0')}`) : [period];
             const activity = name => (costSummary.rows || []).find(row => row.entity === 'BP' && row.activity === name);
-            const sourceAmount = row => row ? Number(row.sourceAmount ?? (mode === 'ytd' ? months.reduce((sum, month) => sum + Number(row.sourceMonths?.[month] || 0), 0) : row.sourceMonths?.[period] ?? 0)) : null;
             const glAmount = row => row ? Number(row.glAmount ?? (mode === 'ytd' ? months.reduce((sum, month) => sum + Number(row.glMonths?.[month] || 0), 0) : row.glMonths?.[period] ?? 0)) : null;
             const allocationsByPeriod = new Map((costSummary.overheadAllocations || []).map(row => [row.period, row]));
             const allocationAmount = field => {
@@ -215,32 +252,32 @@ function attachMapPopover(panel, map, options) {
             const overhead = activity('Overhead BUA'), pool = activity('OVH JKT & PC'), rent = activity('ISP Rent');
             if (cardName === 'Coal Mining') {
                 addCost('Mining COGP', Number(grand.costMining || 0), 'D365 GL · Costing to Mining');
-                addCost('Direct Overhead BUA · synchronized sheet source', sourceAmount(overhead), 'Google Sheets · DB Cost Summary');
+                addCost('Direct Overhead BUA · synchronized sheet source', summaryAmount(overhead), 'Google Sheets · DB Cost Summary');
                 addCost('Overhead BUA · D365 GL mapped value', glAmount(overhead), 'D365 GL · Valuation to Mining');
-                addCost('JKT & PC overhead pool · not allocated by location', sourceAmount(pool), 'Google Sheets · DB Cost Summary');
-                addCost('ISP Rent pool · not allocated by location', sourceAmount(rent), 'Google Sheets · DB Cost Summary');
+                addCost('JKT & PC overhead pool · not allocated by location', summaryAmount(pool), 'Google Sheets · DB Cost Summary');
+                addCost('ISP Rent pool · not allocated by location', summaryAmount(rent), 'Google Sheets · DB Cost Summary');
                 addAllocation('BUA', 'allocatedBuaUSD');
             } else if (cardName === 'Stockpile BUA') {
                 addCost('Mining COGP added to BUA stock', Number(grand.costMining || 0), 'D365 GL · Costing to Mining');
-                addCost('Direct Overhead BUA · synchronized sheet source', sourceAmount(overhead), 'Google Sheets · DB Cost Summary · shown separately from stock valuation');
+                addCost('Direct Overhead BUA · synchronized sheet source', summaryAmount(overhead), 'Google Sheets · DB Cost Summary · shown separately from stock valuation');
                 addAllocation('BUA', 'allocatedBuaUSD');
             } else if (cardName === 'Washing Plant') {
                 addCost('Coal Hauling BUA to WP', Number(grand.costHaulingBUAToWP || 0), 'D365 GL · route allocation');
                 addCost('Washing Plant COGP', Number(grand.costWP || 0), 'D365 GL · Costing to Washing Plant');
-                addCost('Washplant · synchronized sheet source', sourceAmount(activity('Washplant')), 'Google Sheets · DB Cost Summary');
+                addCost('Washplant · synchronized sheet source', summaryAmount(activity('Washplant')), 'Google Sheets · DB Cost Summary');
                 addCost('Washplant · D365 GL valuation addition', glAmount(activity('Washplant')), 'D365 GL · Valuation to Washing Plant');
                 addAllocation('Washing Plant', 'allocatedWashUSD');
             } else if (cardName === 'BP Port') {
                 addCost('Coal Hauling BUA to Port', Number(grand.costHaulingBUAToPort || 0), 'D365 GL · route allocation');
                 addCost('Coal Hauling WP to Port', Number(grand.costHaulingWPToPort || 0), 'D365 GL · route allocation');
                 addCost('BP PORT COGP', Number(grand.costPort || 0), 'D365 GL · Costing to BP PORT');
-                addCost('Loading BLC · synchronized sheet source', sourceAmount(activity('Loading BLC')), 'Google Sheets · DB Cost Summary');
+                addCost('Loading BLC · synchronized sheet source', summaryAmount(activity('Loading BLC')), 'Google Sheets · DB Cost Summary');
                 addCost('Loading BLC · D365 GL valuation addition', glAmount(activity('Loading BLC')), 'D365 GL · Valuation to BP PORT');
                 addAllocation('BP Port', 'allocatedPortUSD');
             } else if (cardName === 'ISP') {
-                addCost('ISP Rent · synchronized sheet source', sourceAmount(rent), 'Google Sheets · DB Cost Summary');
-                addCost('Transhipment BP Port to ISP', sourceAmount(activity('Transhipmet BP Port To ISP')), 'Google Sheets · DB Cost Summary');
-                addCost('Transhipment ISP to Taboneo', sourceAmount(activity('Transhipmet ISP to Taboneo')), 'Google Sheets · DB Cost Summary');
+                addCost('ISP Rent · synchronized sheet source', summaryAmount(rent), 'Google Sheets · DB Cost Summary');
+                addCost('Transhipment BP Port to ISP', summaryAmount(activity('Transhipmet BP Port To ISP')), 'Google Sheets · DB Cost Summary');
+                addCost('Transhipment ISP to Taboneo', summaryAmount(activity('Transhipmet ISP to Taboneo')), 'Google Sheets · DB Cost Summary');
                 addAllocation('ISP', 'allocatedIspUSD');
             }
             return {
@@ -281,21 +318,27 @@ function attachMapPopover(panel, map, options) {
                 costsPromise ||= api(`/api/db-cost-summary?period=${period}&mode=${mode}`).catch(error => { costsPromise = null; throw error; });
                 const summary = await costsPromise;
                 const overheadRow = (summary.rows || []).find(row => row.entity === 'BP' && row.activity === 'Overhead BUA');
-                const directOverheadValue = overheadRow?.sourceMonths?.[period];
-                const directOverhead = directOverheadValue !== null && directOverheadValue !== undefined && Number.isFinite(Number(directOverheadValue))
-                    ? Number(directOverheadValue) : null;
+                const directOverhead = summaryAmount(overheadRow);
                 const allocationRows = new Map((summary.overheadAllocations || []).map(row => [row.period, row]));
-                const allocationValue = allocationRows.get(period)?.allocatedBuaUSD;
-                const allocation = allocationValue !== null && allocationValue !== undefined && Number.isFinite(Number(allocationValue))
-                    ? Number(allocationValue) : null;
+                const allocationStage = options.inventory?.stages?.find(stage => stage.id === 'bua');
+                const stageAllocations = (allocationStage?.rows || []).filter(row => row.source === 'Internal allocation' && row.type === 'cost' && row.valueUSD != null);
+                const stageAllocationTotal = stageAllocations.length
+                    ? stageAllocations.reduce((sum, row) => sum + Number(row.valueUSD), 0)
+                    : null;
+                const allocationValues = detailMonths.map(month => allocationRows.get(month)?.allocatedBuaUSD);
+                const allocation = stageAllocationTotal !== null
+                    ? stageAllocationTotal
+                    : allocationValues.length && allocationValues.every(value => value !== null && value !== undefined && Number.isFinite(Number(value)))
+                        ? allocationValues.reduce((sum, value) => sum + Number(value), 0)
+                        : null;
                 const coalGetting = metric('coalGetting');
                 const costRate = amount => amount !== null && amount !== undefined && Number.isFinite(Number(amount)) && coalGetting > 0
                     ? `USD ${flowRate(Number(amount) / coalGetting)} / MT coal`
                     : '—';
-                tableRows.push(['Direct Overhead BUA', '—', '—', directOverhead === null ? '—' : `USD ${number(directOverhead)}`, directOverhead === null ? '—' : `USD ${number(directOverhead)}`, costRate(directOverhead)]);
+                tableRows.push(['Direct Overhead BUA', '—', '—', '—', directOverhead === null ? '—' : `USD ${number(directOverhead)}`, directOverhead === null ? '—' : `${costRate(directOverhead)} · Google Sheets DB`]);
                 tableRows.push([
                     'Allocated JKT & PC / ISP Rent', '—', '—', '—', allocation === null ? '—' : `USD ${number(allocation)}`,
-                    costRate(allocation),
+                    allocation === null ? '—' : `${costRate(allocation)} · WA COGP-COGS`,
                 ]);
             }
             const basisNote = options.reportType === 'internal'
@@ -364,16 +407,24 @@ function attachMapPopover(panel, map, options) {
         costsPromise ||= api(`/api/db-cost-summary?period=${period}&mode=${mode}`).catch(error => { costsPromise = null; throw error; });
         const costs = await costsPromise;
         const months = mode === 'ytd' ? Array.from({length:Number(period.slice(5))}, (_, index) => `${period.slice(0,4)}-${String(index+1).padStart(2,'0')}`) : [period];
+        const previousCosts = options.previousDbCostSummary || (options.previousPeriod
+            ? await api(`/api/db-cost-summary?period=${options.previousPeriod}&mode=${mode}`).catch(() => null)
+            : null);
+        const priorMonths = options.previousPeriod ? comparisonMonths(options.previousPeriod, mode) : [];
         const rows = ['HRS','BP','SMA'].map(entity => {
-            const volumes = (dailyData.haulingEntities || []).filter(row => row.account_code === route[0] && row.entity.toUpperCase() === entity);
-            const complete = months.every(month => volumes.some(row => row.period === month && row.qty != null));
-            const volume = complete ? volumes.reduce((sum,row) => sum + Number(row.qty || 0),0) : null;
-            const matching = (costs.rows || []).filter(row => row.activity === route[1] && row.entity === entity);
-            const values = matching.flatMap(row => months.map(month => row.months?.[month]));
-            const cost = matching.length && values.every(value => value != null && Number.isFinite(Number(value))) ? values.reduce((sum,value) => sum + Number(value),0) : null;
-            return [entity, !volume ? '—' : `${mt(volume)} · ${cost == null ? 'USD — / MT' : `USD ${flowRate(cost / volume)} / MT`}`];
+            const current = routeStats(costs, route[1], months, entity);
+            const prior = options.previousPeriod ? routeStats(previousCosts, route[1], priorMonths, entity) : { rate:null };
+            let delta = '';
+            if (current.rate !== null && prior.rate !== null) {
+                const change = current.rate - prior.rate;
+                const percent = prior.rate ? `, ${Math.abs(change / prior.rate * 100).toFixed(1)}% ${change > 0 ? 'increase' : 'decrease'}` : '';
+                delta = Math.abs(change) < 0.005
+                    ? ` · Unchanged vs ${options.periodComparison?.label || options.previousPeriod}`
+                    : ` · ${change > 0 ? '▲' : '▼'} USD ${flowRate(Math.abs(change))} / MT${percent} vs ${options.periodComparison?.label || options.previousPeriod}`;
+            }
+            return [entity, current.volume === null ? '—' : `${mt(current.volume)} · USD ${flowRate(current.rate)} / MT${delta}`];
         });
-        return {title, rows, note: `DB coal hauling volume · ${mode.toUpperCase()} · USD/MT = entity cost ÷ entity volume. Missing synchronized DB values are shown as —.`};
+        return {title, rows, note: `DB Google Sheets volume and cost by entity · ${mode.toUpperCase()} · USD/MT = synchronized entity cost ÷ synchronized entity volume. Change compares the selected period with the previous period.`};
     };
     const close = () => { clearTimeout(timer); if (popup.matches(':popover-open')) popup.hidePopover(); };
     const position = () => {
