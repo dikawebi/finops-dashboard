@@ -407,24 +407,11 @@ function attachMapPopover(panel, map, options) {
         costsPromise ||= api(`/api/db-cost-summary?period=${period}&mode=${mode}`).catch(error => { costsPromise = null; throw error; });
         const costs = await costsPromise;
         const months = mode === 'ytd' ? Array.from({length:Number(period.slice(5))}, (_, index) => `${period.slice(0,4)}-${String(index+1).padStart(2,'0')}`) : [period];
-        const previousCosts = options.previousDbCostSummary || (options.previousPeriod
-            ? await api(`/api/db-cost-summary?period=${options.previousPeriod}&mode=${mode}`).catch(() => null)
-            : null);
-        const priorMonths = options.previousPeriod ? comparisonMonths(options.previousPeriod, mode) : [];
         const rows = ['HRS','BP','SMA'].map(entity => {
             const current = routeStats(costs, route[1], months, entity);
-            const prior = options.previousPeriod ? routeStats(previousCosts, route[1], priorMonths, entity) : { rate:null };
-            let delta = '';
-            if (current.rate !== null && prior.rate !== null) {
-                const change = current.rate - prior.rate;
-                const percent = prior.rate ? `, ${Math.abs(change / prior.rate * 100).toFixed(1)}% ${change > 0 ? 'increase' : 'decrease'}` : '';
-                delta = Math.abs(change) < 0.005
-                    ? ''
-                    : ` · ${change > 0 ? '▲' : '▼'} USD ${flowRate(Math.abs(change))} / MT${percent} vs ${options.periodComparison?.label || options.previousPeriod}`;
-            }
-            return [entity, current.volume === null ? '—' : `${mt(current.volume)} · USD ${flowRate(current.rate)} / MT${delta}`];
+            return [entity, current.volume === null ? '—' : `${mt(current.volume)} · USD ${flowRate(current.rate)} / MT`];
         });
-        return {title, rows, note: `DB Google Sheets volume and cost by entity · ${mode.toUpperCase()} · USD/MT = synchronized entity cost ÷ synchronized entity volume. Change compares the selected period with the previous period.`};
+        return {title, rows, note: `DB Google Sheets volume and cost by entity · ${mode.toUpperCase()} · USD/MT = synchronized entity cost ÷ synchronized entity volume.`};
     };
     const close = () => { clearTimeout(timer); if (popup.matches(':popover-open')) popup.hidePopover(); };
     const position = () => {
