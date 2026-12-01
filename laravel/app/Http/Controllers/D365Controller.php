@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\RunD365Sync;
+use App\Jobs\RefreshOvhFromReportCost;
 use App\Services\D365\D365AllocationService;
 use App\Services\D365\D365SyncService;
 use Illuminate\Http\Request;
@@ -86,6 +87,54 @@ class D365Controller extends Controller
             $lock->release();
         }
         return ['queued' => true, 'batch_id' => $batchId, 'entity' => $entity, 'force_full' => (bool) ($data['force_full'] ?? false)];
+    }
+
+    public function refreshOvh(Request $request): JsonResponse
+    {
+        $data = $request->validate(['period' => ['required', 'date_format:Y-m']]);
+        $period = $data['period'];
+        $start = $period.'-01';
+        $end = date('Y-m-t', strtotime($start));
+
+        if (!DB::table('gl_entries')->where('source_type', 'd365')->where('period', $period)->exists()) {
+            return response()->json(['message' => "No imported D365 GL exists for {$period}; OVH was not changed."], 422);
+        }
+
+        $lock = Cache::lock('d365-sync-dispatch', 10);
+        if (!$lock->get()) return response()->json(['message' => 'A sync request is already being queued.'], 409);
+
+        try {
+            if (DB::table('d365_sync_batches')->whereIn('status', ['queued', 'running'])->exists()) {
+                return response()->json(['message' => 'A D365 or OVH refresh is already queued or running.'], 409);
+            }
+
+            [$batchId, $logId] = DB::transaction(function () use ($period, $start, $end): array {
+                $now = now();
+                $batchId = DB::table('d365_sync_batches')->insertGetId([
+                    'trigger' => 'manual', 'entity_key' => 'ovh_writeback',
+                    'date_from' => $start, 'date_to' => $end, 'date_scope' => 'selected_range',
+                    'status' => 'queued', 'writeback_status' => 'queued',
+                    'writeback_message' => "OVH refresh queued from Report Cost for {$period}.",
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+                $logId = DB::table('d365_sync_logs')->insertGetId([
+                    'batch_id' => $batchId, 'entity_key' => 'ovh_writeback',
+                    'entity_name' => 'Google Sheets OVH Writeback', 'status' => 'queued',
+                    'message' => "Refresh queued from Report Cost for {$period}.",
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+                return [$batchId, $logId];
+            });
+
+            RefreshOvhFromReportCost::dispatch($period, $batchId, $logId)->afterCommit();
+            $this->sync->ensureQueueWorker();
+
+            return response()->json(['success' => true, 'data' => [
+                'queued' => true, 'batch_id' => $batchId, 'period' => $period,
+            ]], 202);
+        } finally {
+            $lock->release();
+        }
     }
 
     public function stopSync(): array

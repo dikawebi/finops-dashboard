@@ -65,6 +65,7 @@ Route::middleware(['auth', \App\Http\Middleware\EnsureDashboardAccess::class])->
     Route::get('/integration-status', [DashboardController::class, 'integration']);
     Route::post('/google-sheets/preview', [DashboardController::class, 'previewGoogleSheets']);
     Route::post('/google-sheets/sync', [DashboardController::class, 'syncGoogleSheets']);
+    Route::post('/google-sheets/ovh/refresh', [D365Controller::class, 'refreshOvh'])->middleware(EnsurePeriodOpen::class);
     Route::get('/d365/entities', [D365Controller::class, 'entities']);
     Route::post('/d365/sync', [D365Controller::class, 'sync']);
     Route::post('/d365/sync/stop', [D365Controller::class, 'stopSync']);
