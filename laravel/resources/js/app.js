@@ -1345,17 +1345,62 @@ async function integration() {
         ${card('D365 Auto Sync Settings', autoSyncForm)}
         ${card('D365 Staging Status', `<p class="integration-note d365-flow-note"><strong>Alur sync:</strong> Semua entity OData ditarik ke staging. Setelah <em>GL Account Entries</em> berhasil, sistem otomatis menerapkan allocation mapping dan melakukan upsert ke <code>gl_entries</code>; GL tidak berhenti di staging dan tidak perlu klik Import to GL lagi. Main Account dan Findim mapping juga memperbarui hierarchy/rule terkait. Entity lain tetap tersedia di staging. <strong>View Staging</strong> untuk payload OData; <strong>View GL Data</strong> untuk transaksi GL yang dipakai dashboard.</p>${table(['Entity', 'Status', 'Staging Rows', 'Last Fetched', 'Message', ''], entityRows)}`)}
         ${card('D365 Sync History', `<div class="d365-history-toolbar"><label for="d365HistoryStatus">Status</label><select id="d365HistoryStatus"><option value="">All statuses</option><option value="success">Success</option><option value="partial">Partial</option><option value="failed">Failed</option><option value="running">Running</option><option value="queued">Queued</option><option value="stopped">Stopped</option></select><button id="d365HistoryRefresh" class="btn btn-outline" type="button">Refresh</button><span>New sync batches only · times in UTC+7 · up to 40 records</span></div><div id="d365HistoryTable" class="table-responsive">${table(['Started', 'Trigger', 'Date range', 'Result', 'Entity details', 'OVH writeback'], renderSyncHistory(d365History.batches))}</div>`)}
-        ${card('Accrual Input — Add to Report Cost <span class="status manual">Manual</span>', `<p class="integration-note">Manual accruals use <strong>Qty × Rate</strong>. Automatic accruals from Google Sheets DB and production metrics are listed below as read-only rows. Rows matched to posted D365 accrual vouchers are shown for traceability and excluded from the accrual layer to prevent double counting.</p><div class="accrual-export-tools"><button id="manualAccrualExport" class="btn btn-outline" type="button">📥 Export Accrual Journal (CSV)</button><span class="integration-note">Exports manual and automatic accrual entries for ${esc(formatPeriod(period))}; matched D365 accruals remain excluded from the report calculation.</span></div><form id="manualAccrualForm" class="accrual-form-grid"><label>Period<input type="month" value="${esc(period)}" disabled></label><label>COA account (leaf 5–9)<input id="manualAccrualAccountSearch" type="search" placeholder="Search account code or name" autocomplete="off" ${canEditAccruals ? '' : 'disabled'}><select id="manualAccrualAccount" required ${canEditAccruals ? '' : 'disabled'}><option value="">Select account (${accrualAccounts.length})</option>${accrualAccountOptions}</select></label><label>Description<input id="manualAccrualDescription" type="text" maxlength="255" placeholder="Accrual description" ${canEditAccruals ? '' : 'disabled'}></label><label>Qty (MT)<input id="manualAccrualQty" type="number" min="0" step="any" value="1" required ${canEditAccruals ? '' : 'disabled'}><small class="accrual-field-hint">Qty cannot be negative.</small></label><label>Rate (USD/MT)<input id="manualAccrualRate" type="number" step="any" required ${canEditAccruals ? '' : 'disabled'}></label><label>Amount (USD)<output id="manualAccrualAmount">USD 0</output></label><label>Costing To / Report Category<select id="manualAccrualCategory" required ${canEditAccruals ? '' : 'disabled'}><option value="">Select category</option>${accrualCategoryOptions}</select></label><button id="manualAccrualSubmit" class="btn btn-primary" type="submit" ${canEditAccruals ? '' : 'disabled'}>Add Accrual</button></form><p id="manualAccrualStatus" class="integration-note" role="status" aria-live="polite"></p><p class="integration-note">Closing Report Cost blocks adding or deleting manual entries for the selected period. Reports are recalculated from the database when opened.</p><div class="table-responsive"><table class="table-accounting"><thead><tr><th>Period</th><th>Account / Description</th><th>Costing To / Report Category</th><th>Qty / Unit</th><th>Rate (USD/Unit)</th><th>Amount (USD)</th><th>Source / Report Status</th><th>Action</th></tr></thead><tbody id="manualAccrualRows"></tbody></table></div><p id="manualAccrualSummary" class="integration-note"></p>`)}
+        ${card('Accrual Input — Add to Report Cost <span class="status manual">Manual</span>', `<p class="integration-note">Manual accruals use <strong>Qty × Rate</strong>. Automatic accruals from Google Sheets DB and production metrics are listed below as read-only rows. Rows matched to posted D365 accrual vouchers are shown for traceability and excluded from the accrual layer to prevent double counting.</p><div class="accrual-export-tools"><button id="manualAccrualExport" class="btn btn-outline" type="button">📥 Export Accrual Journal (CSV)</button><span class="integration-note">Exports manual and automatic accrual entries for ${esc(formatPeriod(period))}; matched D365 accruals remain excluded from the report calculation.</span></div><form id="manualAccrualForm" class="accrual-form-grid"><label>Period<input type="month" value="${esc(period)}" disabled></label><label>COA account (leaf 5–9)<div class="accrual-coa-picker"><button id="manualAccrualAccountToggle" class="accrual-coa-trigger" type="button" aria-expanded="false" aria-controls="manualAccrualAccountMenu" ${canEditAccruals ? '' : 'disabled'}><span>Select account (${accrualAccounts.length})</span><span aria-hidden="true">⌄</span></button><div id="manualAccrualAccountMenu" class="accrual-coa-menu" hidden><input id="manualAccrualAccountSearch" type="search" placeholder="Search account code or name" autocomplete="off" ${canEditAccruals ? '' : 'disabled'}><select id="manualAccrualAccount" size="8" aria-label="COA account options" ${canEditAccruals ? '' : 'disabled'}><option value="" disabled selected>Select an account</option>${accrualAccountOptions}</select><small id="manualAccrualAccountCount" aria-live="polite">${accrualAccounts.length} accounts</small></div></div></label><label>Description<input id="manualAccrualDescription" type="text" maxlength="255" placeholder="Accrual description" ${canEditAccruals ? '' : 'disabled'}></label><label>Qty (MT)<input id="manualAccrualQty" type="number" min="0" step="any" value="1" required ${canEditAccruals ? '' : 'disabled'}><small class="accrual-field-hint">Qty cannot be negative.</small></label><label>Rate (USD/MT)<input id="manualAccrualRate" type="number" step="any" required ${canEditAccruals ? '' : 'disabled'}></label><label>Amount (USD)<output id="manualAccrualAmount">USD 0</output></label><label>Costing To / Report Category<select id="manualAccrualCategory" required ${canEditAccruals ? '' : 'disabled'}><option value="">Select category</option>${accrualCategoryOptions}</select></label><button id="manualAccrualSubmit" class="btn btn-primary" type="submit" ${canEditAccruals ? '' : 'disabled'}>Add Accrual</button></form><p id="manualAccrualStatus" class="integration-note" role="status" aria-live="polite"></p><p class="integration-note">Closing Report Cost blocks adding or deleting manual entries for the selected period. Reports are recalculated from the database when opened.</p><div class="table-responsive"><table class="table-accounting"><thead><tr><th>Period</th><th>Account / Description</th><th>Costing To / Report Category</th><th>Qty / Unit</th><th>Rate (USD/Unit)</th><th>Amount (USD)</th><th>Source / Report Status</th><th>Action</th></tr></thead><tbody id="manualAccrualRows"></tbody></table></div><p id="manualAccrualSummary" class="integration-note"></p>`)}
         ${card('Latest 15 Production Records', `${production.loadError ? `<p class="integration-note">Production data for ${esc(formatPeriod(period))} is not available yet: ${esc(production.loadError)}</p>` : ''}${table(['Date & Time', 'Product', 'Vehicle Plate', 'Driver', 'Weighbridge', 'BRUTO (Kg)', 'TARA (Kg)', 'NETTO (Kg)', 'NETTO (MT)', 'Operator'], recentRows)}`)}`;
     $('#viewGlData').addEventListener('click', () => viewGlData($('#period').value));
     renderManualAccrualRows(manualAccruals);
+    const accountSelect = $('#manualAccrualAccount');
+    const accountToggle = $('#manualAccrualAccountToggle');
+    const accountMenu = $('#manualAccrualAccountMenu');
+    const accountSearch = $('#manualAccrualAccountSearch');
+    const accountCount = $('#manualAccrualAccountCount');
+    const renderAccrualAccountOptions = (search = '', selected = accountSelect.value) => {
+        const normalized = search.trim().toLowerCase();
+        const matches = accrualAccounts.filter(account => `${account.account_code} ${account.account_name}`.toLowerCase().includes(normalized));
+        accountSelect.innerHTML = matches.length
+            ? matches.map(account => `<option value="${esc(account.account_code)}">${esc(account.account_code)} · ${esc(account.account_name)}</option>`).join('')
+            : '<option value="" disabled>No matching accounts</option>';
+        if (matches.some(account => String(account.account_code) === selected)) accountSelect.value = selected;
+        else accountSelect.selectedIndex = -1;
+        accountCount.textContent = `${matches.length} ${matches.length === 1 ? 'account' : 'accounts'}`;
+    };
+    const setAccrualAccount = account => {
+        const accountCode = account ? String(account.account_code) : '';
+        const accountName = account ? `${account.account_code} · ${account.account_name}` : `Select account (${accrualAccounts.length})`;
+        accountToggle.querySelector('span').textContent = accountName;
+        accountToggle.dataset.accountCode = accountCode;
+        accountToggle.setAttribute('aria-invalid', 'false');
+    };
+    const closeAccrualAccountMenu = () => {
+        accountMenu.hidden = true;
+        accountToggle.setAttribute('aria-expanded', 'false');
+    };
+    accountToggle.addEventListener('click', () => {
+        const opening = accountMenu.hidden;
+        accountMenu.hidden = !opening;
+        accountToggle.setAttribute('aria-expanded', String(opening));
+        if (opening) accountSearch.focus();
+    });
     $('#manualAccrualAccountSearch').addEventListener('input', event => {
-        const search = event.currentTarget.value.trim().toLowerCase();
-        const select = $('#manualAccrualAccount');
-        const selected = select.value;
-        const matches = accrualAccounts.filter(account => `${account.account_code} ${account.account_name}`.toLowerCase().includes(search));
-        select.innerHTML = `<option value="">${matches.length ? `Select account (${matches.length})` : 'No matching accounts'}</option>${matches.map(account => `<option value="${esc(account.account_code)}">${esc(account.account_code)} · ${esc(account.account_name)}</option>`).join('')}`;
-        if (matches.some(account => String(account.account_code) === selected)) select.value = selected;
+        renderAccrualAccountOptions(event.currentTarget.value);
+    });
+    accountSelect.addEventListener('change', () => {
+        const selectedAccount = accrualAccounts.find(account => String(account.account_code) === accountSelect.value);
+        if (!selectedAccount) return;
+        setAccrualAccount(selectedAccount);
+        accountSearch.value = '';
+        renderAccrualAccountOptions('', accountSelect.value);
+        closeAccrualAccountMenu();
+        accountToggle.focus();
+    });
+    accountMenu.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            closeAccrualAccountMenu();
+            accountToggle.focus();
+        }
+    });
+    $('#manualAccrualForm').addEventListener('click', event => {
+        if (!event.target.closest('.accrual-coa-picker')) closeAccrualAccountMenu();
     });
     $('#manualAccrualExport').addEventListener('click', async event => {
         const button = event.currentTarget;
@@ -1402,13 +1447,22 @@ async function integration() {
         event.preventDefault();
         const button = $('#manualAccrualSubmit');
         const status = $('#manualAccrualStatus');
+        if (!accountSelect.value) {
+            status.textContent = 'Choose a COA account.';
+            accountToggle.setAttribute('aria-invalid', 'true');
+            accountToggle.focus();
+            return;
+        }
         button.disabled = true;
         status.textContent = 'Saving manual accrual…';
         try {
             await postJson('/api/accruals', { period, account_code: $('#manualAccrualAccount').value, description: $('#manualAccrualDescription').value, qty: Number($('#manualAccrualQty').value), rate_usd: Number($('#manualAccrualRate').value), category: $('#manualAccrualCategory').value });
             renderManualAccrualRows(await api(`/api/accruals?period=${period}`));
             $('#manualAccrualForm').reset();
-            $('#manualAccrualAccountSearch').dispatchEvent(new Event('input'));
+            accountSearch.value = '';
+            renderAccrualAccountOptions('', '');
+            setAccrualAccount(null);
+            closeAccrualAccountMenu();
             $('#manualAccrualQty').value = '1';
             accrualAmountPreview();
             status.textContent = `Saved. Report Cost and Activity-Based Costing recalculate from the database when opened for ${formatPeriod(period)}.`;
