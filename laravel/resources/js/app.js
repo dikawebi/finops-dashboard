@@ -1160,14 +1160,19 @@ async function equipmentCost(period, mode) {
             });
         });
     };
-    const renderUnits = () => {
+    const unitColumns = [
+        { label: 'Unit' }, { label: 'Activity' }, { label: 'Production (MT)' }, { label: 'Fuel (L)' },
+        { label: 'Fuel (USD)' }, { label: 'Sparepart (USD)' }, { label: 'Tyre (USD)' },
+        { label: 'Other (USD)' }, { label: 'Salary (USD)' }, { label: 'Equipment Rent (USD)' },
+    ];
+    const unitColumnFilters = unitColumns.map(() => '');
+    let unitSort = { column: 0, direction: 'asc' };
+    const renderUnits = (restoreFilter = null) => {
         const query = $('#equipmentUnitSearch').value.trim().toUpperCase();
         const selected = $('#equipmentActivityFilter').value;
         const allRows = data.units || [];
-        const rows = allRows.filter(row => (!selected || row.activity === selected) && (!query || row.unit.toUpperCase().includes(query)));
-        $('#equipmentUnitCount').textContent = `${qty(rows.length)} of ${qty(allRows.filter(row => !selected || row.activity === selected).length)} unit/activity rows`;
-        $('#equipmentUnitNote').textContent = `${selected ? `Showing units for ${selected}.` : 'Select an activity card or use the Activity filter.'} Columns follow localhost:3000. ${isLiveD365 ? 'Production is from Google Sheets · Inhouse Mining; item group costs are from posted D365 sync and D365 Released Products. Salary and equipment rent are shown only when the synced D365 item groups contain them.' : 'Transaction cost and item group are from the historical inventory import.'}`;
-        const html = rows.map(row => {
+        const activityRows = allRows.filter(row => !selected || row.activity === selected);
+        const rows = activityRows.map(row => {
             const groups = row.itemGroups || [];
             const groupAmount = pattern => groups.filter(group => pattern.test(String(group.label || '').replace(/[^a-z0-9]/gi, '').toUpperCase())).reduce((sum, group) => sum + Number(group.value || 0), 0);
             const fuelUsd = groupAmount(/FUEL/), sparepartUsd = groupAmount(/SPAREPART/), tyreUsd = groupAmount(/TYRE/);
@@ -1176,9 +1181,49 @@ async function equipmentCost(period, mode) {
             const production = Number(row.haulingMT || row.loaderMT || 0);
             const hasLiveRows = isLiveD365 && Number(row.transactionCount || 0) > 0;
             const amountCell = (value, present = hasLiveRows) => present ? formatAmount(value) : '—';
-            return `<tr><td>${esc(row.unit)}</td><td>${esc(row.activity)}</td><td class="num">${production > 0 ? `${qty(production)} MT` : '—'}</td><td class="num">${row.fuelLitres == null ? '—' : qty(row.fuelLitres)}</td><td class="num">${amountCell(fuelUsd)}</td><td class="num">${amountCell(sparepartUsd)}</td><td class="num">${amountCell(tyreUsd)}</td><td class="num">${amountCell(otherUsd)}</td><td class="num">${amountCell(salaryUsd, groups.some(group => /SALARY|EMPLOYEE/i.test(group.label || '')))}</td><td class="num">${amountCell(rentUsd, groups.some(group => /RENT/i.test(group.label || '')))}</td></tr>`;
-        }).join('');
-        $('#equipmentUnitTable').innerHTML = `<div class="table-responsive equipment-cost-table"><table class="table-accounting"><thead><tr><th>Unit</th><th>Activity</th><th>Production (MT)</th><th>Fuel (L)</th><th>Fuel (USD)</th><th>Sparepart (USD)</th><th>Tyre (USD)</th><th>Other (USD)</th><th>Salary (USD)</th><th>Equipment Rent (USD)</th></tr></thead><tbody>${html || '<tr><td colspan="10">No matching equipment data.</td></tr>'}</tbody></table></div>`;
+            const values = [
+                row.unit, row.activity, production > 0 ? `${qty(production)} MT` : '—',
+                row.fuelLitres == null ? '—' : qty(row.fuelLitres), amountCell(fuelUsd), amountCell(sparepartUsd),
+                amountCell(tyreUsd), amountCell(otherUsd),
+                amountCell(salaryUsd, groups.some(group => /SALARY|EMPLOYEE/i.test(group.label || ''))),
+                amountCell(rentUsd, groups.some(group => /RENT/i.test(group.label || ''))),
+            ];
+            const sortValues = [row.unit, row.activity, production || null, row.fuelLitres == null ? null : Number(row.fuelLitres),
+                hasLiveRows ? fuelUsd : null, hasLiveRows ? sparepartUsd : null, hasLiveRows ? tyreUsd : null,
+                hasLiveRows ? otherUsd : null, groups.some(group => /SALARY|EMPLOYEE/i.test(group.label || '')) ? salaryUsd : null,
+                groups.some(group => /RENT/i.test(group.label || '')) ? rentUsd : null];
+            return { row, values, sortValues };
+        }).filter(item => (!query || String(item.row.unit).toUpperCase().includes(query))
+            && unitColumnFilters.every((filter, index) => !filter || String(item.values[index] ?? '').toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())));
+        rows.sort((a, b) => {
+            const left = a.sortValues[unitSort.column], right = b.sortValues[unitSort.column];
+            if (left == null) return right == null ? 0 : 1;
+            if (right == null) return -1;
+            const comparison = typeof left === 'number' && typeof right === 'number'
+                ? left - right
+                : String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' });
+            return comparison * (unitSort.direction === 'asc' ? 1 : -1);
+        });
+        $('#equipmentUnitCount').textContent = `${qty(rows.length)} shown · ${qty(activityRows.length)} ${selected ? 'rows in activity' : 'rows total'}`;
+        $('#equipmentUnitNote').textContent = `${selected ? `Showing units for ${selected}.` : 'Select an activity card or use the Activity filter.'} Columns follow localhost:3000. ${isLiveD365 ? 'Production is from Google Sheets · Inhouse Mining; item group costs are from posted D365 sync and D365 Released Products. Salary and equipment rent are shown only when the synced D365 item groups contain them.' : 'Transaction cost and item group are from the historical inventory import.'}`;
+        const headers = unitColumns.map((column, index) => `<th aria-sort="${unitSort.column === index ? (unitSort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}"><div class="equipment-unit-column"><button type="button" data-unit-sort="${index}" aria-label="Sort by ${esc(column.label)}">${esc(column.label)} <span aria-hidden="true">${unitSort.column === index ? (unitSort.direction === 'asc' ? '↑' : '↓') : '↕'}</span></button><input type="search" data-unit-column-filter="${index}" aria-label="Search ${esc(column.label)}" placeholder="Search" value="${esc(unitColumnFilters[index])}"></div></th>`).join('');
+        const html = rows.map(({ row, values }) => `<tr>${values.map((value, index) => `<td${index > 1 ? ' class="num"' : ''}>${esc(value)}</td>`).join('')}</tr>`).join('');
+        $('#equipmentUnitTable').innerHTML = `<div class="table-responsive equipment-cost-table"><table class="table-accounting equipment-unit-review-table"><thead><tr>${headers}</tr></thead><tbody>${html || '<tr><td colspan="10">No matching equipment data.</td></tr>'}</tbody></table></div>`;
+        $('#equipmentUnitTable').querySelectorAll('[data-unit-column-filter]').forEach(input => input.addEventListener('input', () => {
+            const column = Number(input.dataset.unitColumnFilter);
+            unitColumnFilters[column] = input.value;
+            renderUnits({ column, start: input.selectionStart, end: input.selectionEnd });
+        }));
+        $('#equipmentUnitTable').querySelectorAll('[data-unit-sort]').forEach(button => button.addEventListener('click', () => {
+            const column = Number(button.dataset.unitSort);
+            unitSort = { column, direction: unitSort.column === column && unitSort.direction === 'asc' ? 'desc' : 'asc' };
+            renderUnits();
+        }));
+        if (restoreFilter) {
+            const input = $('#equipmentUnitTable').querySelector(`[data-unit-column-filter="${restoreFilter.column}"]`);
+            input?.focus();
+            input?.setSelectionRange(restoreFilter.start, restoreFilter.end);
+        }
     };
     $('#equipmentActivityFilter').addEventListener('change', () => { renderActivities(); renderUnits(); });
     $('#equipmentUnitSearch').addEventListener('input', renderUnits);
