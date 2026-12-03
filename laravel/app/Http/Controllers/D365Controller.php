@@ -78,7 +78,6 @@ class D365Controller extends Controller
                 return ['queued' => false, 'already_running' => true, 'message' => 'A D365 sync is already queued; the queue worker was started.'];
             }
             $forceFull = (bool) ($data['force_full'] ?? false);
-            if ($forceFull) $this->sync->resetTransactionData();
             $this->sync->clearStop();
             $batchId = DB::table('d365_sync_batches')->insertGetId(['trigger' => 'manual', 'entity_key' => $entity, 'date_from' => $data['date_from'] ?? null, 'date_to' => $data['date_to'] ?? null, 'date_scope' => !empty($data['date_from']) ? 'selected_range' : 'all_available', 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
             RunD365Sync::dispatch($entity, $data['date_from'] ?? null, $data['date_to'] ?? null, $forceFull, false, $batchId, 'manual');
@@ -139,11 +138,25 @@ class D365Controller extends Controller
 
     public function stopSync(): array
     {
+        $batchIds = DB::table('d365_sync_batches')->whereIn('status', ['queued', 'running'])
+            ->where('entity_key', '!=', 'ovh_writeback')->pluck('id')->all();
+        if (!$batchIds) {
+            $this->sync->clearStop();
+            return ['stopped' => false, 'batches' => 0, 'gl_data_preserved' => true];
+        }
+
         $this->sync->requestStop();
-        $this->sync->clearTransactionStaging();
-        DB::table('d365_sync_logs')->where('status', 'running')->update(['status' => 'stopped', 'message' => 'Sync dihentikan oleh user.', 'updated_at' => now()]);
-        DB::table('d365_sync_batches')->where('status', 'running')->update(['status' => 'stopped', 'finished_at' => now(), 'updated_at' => now()]);
-        return ['stopped' => true];
+        $this->sync->discardBatchStaging($batchIds);
+        DB::table('jobs')->where('payload', 'like', '%RunD365Sync%')->delete();
+
+        if ($batchIds) {
+            DB::table('d365_sync_logs')->whereIn('batch_id', $batchIds)->whereIn('status', ['queued', 'running'])
+                ->update(['status' => 'stopped', 'message' => 'Sync dihentikan oleh user.', 'updated_at' => now()]);
+            DB::table('d365_sync_batches')->whereIn('id', $batchIds)
+                ->update(['status' => 'stopped', 'finished_at' => now(), 'updated_at' => now()]);
+        }
+
+        return ['stopped' => true, 'batches' => count($batchIds), 'gl_data_preserved' => true];
     }
 
     public function history(Request $request): array

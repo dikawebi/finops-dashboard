@@ -8,34 +8,46 @@ use RuntimeException;
 
 class GoogleSheetsProductionSync
 {
-    public function sync(string $period): array
+    public function sync(string $period, ?callable $shouldStop = null): array
     {
         $parsed = $this->forPeriod($this->readAndParse($period), $period);
+        $assertNotStopped = static function () use ($shouldStop): void {
+            if ($shouldStop && $shouldStop()) throw new RuntimeException('Sync dihentikan oleh user.');
+        };
+        $assertNotStopped();
         $sourceStatuses = $parsed['sourceStatuses'];
         if (!collect($sourceStatuses)->contains(fn (array $source): bool => $source['status'] === 'success')) {
             return ['rows'=>0,'details'=>0,'inventory_movements'=>0,'metrics'=>0,'periods'=>[],'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'partial'=>true];
         }
         $rows = $parsed['rows']; $details = $parsed['details']; $monthlyMetrics = $parsed['monthlyMetrics']; $productionPeriods = $parsed['productionPeriods']; $inventoryMovements = $parsed['inventoryMovements']; $dbCostSummary = $parsed['dbCostSummary']; $dbAccrualItems = $parsed['dbAccrualItems']; $dbDailyCogpParameters = $parsed['dbDailyCogpParameters']; $dbMiningBreakdown = $parsed['dbMiningBreakdown']; $dbEntityVolumes = $parsed['dbEntityVolumes']; $overheadAllocations = $parsed['overheadAllocations']; $washCostCategories = $parsed['washCostCategories']; $internalWaPeriods = $parsed['internalWaPeriods'];
         if ($sourceStatuses['DB']['status'] !== 'success') $internalWaPeriods = $this->preserveExistingCostBreakdowns($internalWaPeriods);
-        DB::transaction(function () use ($period, $rows, $details, $monthlyMetrics, $productionPeriods, $inventoryMovements, $dbCostSummary, $dbAccrualItems, $dbDailyCogpParameters, $dbMiningBreakdown, $dbEntityVolumes, $overheadAllocations, $washCostCategories, $internalWaPeriods, $sourceStatuses): void {
+        DB::transaction(function () use ($period, $rows, $details, $monthlyMetrics, $productionPeriods, $inventoryMovements, $dbCostSummary, $dbAccrualItems, $dbDailyCogpParameters, $dbMiningBreakdown, $dbEntityVolumes, $overheadAllocations, $washCostCategories, $internalWaPeriods, $sourceStatuses, $assertNotStopped): void {
+            $assertNotStopped();
             $periodStart = $period.'-01';
             $periodEnd = \Carbon\Carbon::createFromFormat('Y-m', $period)->endOfMonth()->toDateString();
             if ($sourceStatuses['Produksi']['status'] === 'success') {
+                $assertNotStopped();
                 DB::table('daily_production')->where('source', 'google_sheets')->where('period', $period)->delete();
                 DB::table('production_activity_details')->where('source', 'google_sheets')->whereBetween('production_date', [$periodStart, $periodEnd])->delete();
                 DB::table('daily_production')->upsert($rows, ['production_date'], ['period','coal_getting_mt','routes','source','updated_at']);
-                DB::table('production_activity_details')->insert($details);
+                foreach (array_chunk($details, 500) as $chunk) {
+                    $assertNotStopped();
+                    DB::table('production_activity_details')->insert($chunk);
+                }
             }
             if ($sourceStatuses['DB']['status'] === 'success' && $sourceStatuses['Produksi']['status'] === 'success') {
+                $assertNotStopped();
                 DB::table('inventory_movements')->where('source', 'google_sheets')->where('period', $period)->delete();
                 if ($inventoryMovements) DB::table('inventory_movements')->insert($inventoryMovements);
             }
             $summaryPeriods = array_keys($monthlyMetrics);
             $accrualPeriods = array_values(array_unique(array_column($dbAccrualItems, 'period')));
             if ($sourceStatuses['DB']['status'] === 'success') {
+            $assertNotStopped();
             $metricLabels = ['coalGetting'=>'Coal Getting','haulingBuaWp'=>'Hauling BUA to Washing Plant','haulingBuaPort'=>'Hauling BUA to Port','haulingWpPort'=>'Hauling Washing Plant to Port','loadingBuaWp'=>'Loading BUA to Washing Plant','loadingBuaPort'=>'Loading BUA to Port','loadingWpPort'=>'Loading Washing Plant to Port','washFeed'=>'Washing Plant Feed','washReject'=>'Washing Plant Reject','washCoal'=>'Washed Coal','strippingRatio'=>'Stripping Ratio','portLoading'=>'Barging / Port Loading','portToIsp'=>'Port to ISP','ispToTaboneo'=>'ISP to Taboneo','portToTaboneo'=>'Port to Taboneo','wasteRemoval'=>'Waste Removal','topsoil'=>'Topsoil','mud'=>'Mud','blasting'=>'Blasting','freedig'=>'Freedig','miningOperationCost'=>'Mining Operation Cost'];
             $metricUnits = ['wasteRemoval'=>'Bcm','topsoil'=>'Bcm','mud'=>'Bcm','blasting'=>'Bcm','freedig'=>'Bcm','miningOperationCost'=>'USD'];
             foreach ($monthlyMetrics as $period => $metrics) foreach ($metricLabels as $key => $label) {
+                $assertNotStopped();
                 DB::table('monthly_metrics')->updateOrInsert(['metric_key'=>$key,'period'=>$period], ['label'=>$label,'unit'=>$metricUnits[$key] ?? 'MT','value'=>$metrics[$key] ?? null,'updated_at'=>now(),'created_at'=>now()]);
             }
             DB::table('db_cost_summary')->whereIn('period', $summaryPeriods)->delete();
@@ -43,24 +55,26 @@ class GoogleSheetsProductionSync
             foreach ($dbCostSummary as $period => $items) foreach ($items as $item) {
                 $summaryRows[] = ['period'=>$period,'entity'=>$item['entity'],'activity'=>$item['activity'],'amount'=>$item['amount'],'currency'=>'USD','created_at'=>now(),'updated_at'=>now()];
             }
-            foreach (array_chunk($summaryRows, 500) as $chunk) DB::table('db_cost_summary')->insert($chunk);
+            foreach (array_chunk($summaryRows, 500) as $chunk) { $assertNotStopped(); DB::table('db_cost_summary')->insert($chunk); }
             DB::table('db_accrual_items')->whereIn('period', $summaryPeriods)->delete();
-            foreach (array_chunk($dbAccrualItems, 500) as $chunk) DB::table('db_accrual_items')->insert($chunk);
+            foreach (array_chunk($dbAccrualItems, 500) as $chunk) { $assertNotStopped(); DB::table('db_accrual_items')->insert($chunk); }
             DB::table('db_daily_cogp_parameters')->whereIn('period', $summaryPeriods)->delete();
-            foreach (array_chunk($dbDailyCogpParameters, 500) as $chunk) DB::table('db_daily_cogp_parameters')->insert($chunk);
+            foreach (array_chunk($dbDailyCogpParameters, 500) as $chunk) { $assertNotStopped(); DB::table('db_daily_cogp_parameters')->insert($chunk); }
             DB::table('db_mining_breakdown')->whereIn('period', $summaryPeriods)->delete();
-            foreach (array_chunk($dbMiningBreakdown, 500) as $chunk) DB::table('db_mining_breakdown')->insert($chunk);
+            foreach (array_chunk($dbMiningBreakdown, 500) as $chunk) { $assertNotStopped(); DB::table('db_mining_breakdown')->insert($chunk); }
             DB::table('db_entity_volumes')->whereIn('period', $summaryPeriods)->delete();
-            foreach (array_chunk($dbEntityVolumes, 500) as $chunk) DB::table('db_entity_volumes')->insert($chunk);
+            foreach (array_chunk($dbEntityVolumes, 500) as $chunk) { $assertNotStopped(); DB::table('db_entity_volumes')->insert($chunk); }
             $washPeriods = array_values(array_unique(array_column($washCostCategories, 'period')));
             if ($washPeriods) {
+                $assertNotStopped();
                 foreach ($washCostCategories as &$category) $category['source_synced_at'] = now();
                 unset($category);
                 DB::table('google_sheets_wash_cost_categories')->whereIn('period', $washPeriods)->delete();
-                foreach (array_chunk($washCostCategories, 500) as $chunk) DB::table('google_sheets_wash_cost_categories')->insert($chunk);
+                foreach (array_chunk($washCostCategories, 500) as $chunk) { $assertNotStopped(); DB::table('google_sheets_wash_cost_categories')->insert($chunk); }
             }
             }
             if ($sourceStatuses['WA COGP-COGS']['status'] === 'success') {
+            $assertNotStopped();
             foreach ($overheadAllocations as &$allocation) {
                 $allocation['source_synced_at'] = now();
                 $allocation['updated_at'] = now();
@@ -76,6 +90,7 @@ class GoogleSheetsProductionSync
             }
             $this->persistInternalWaPeriods($internalWaPeriods, null, $period);
             }
+            $assertNotStopped();
             DB::table('system_configs')->updateOrInsert(['key'=>'sheetsSync'], ['value'=>json_encode(['last_synced_at'=>now()->toIso8601String(),'rows'=>count($rows),'details'=>count($details),'db_cost_periods'=>$summaryPeriods,'db_accrual_periods'=>$accrualPeriods,'db_accrual_rows'=>count($dbAccrualItems),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'db_wash_cost_category_rows'=>count($washCostCategories),'source_statuses'=>$sourceStatuses]),'updated_at'=>now(),'created_at'=>now()]);
         });
         return ['rows'=>count($rows),'details'=>count($details),'inventory_movements'=>count($inventoryMovements),'metrics'=>count($monthlyMetrics, COUNT_RECURSIVE) - count($monthlyMetrics),'db_cost_rows'=>array_sum(array_map('count', $dbCostSummary)),'db_accrual_rows'=>count($dbAccrualItems),'daily_cogp_parameters'=>count($dbDailyCogpParameters),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'overhead_allocation_periods'=>count($overheadAllocations),'internal_wa_periods'=>count($internalWaPeriods),'internal_wa_source'=>'Google Sheets · WA COGP-COGS','wash_cost_category_rows'=>count($washCostCategories),'wash_cost_periods'=>array_values(array_unique(array_column($washCostCategories,'period'))),'periods'=>array_keys($productionPeriods),'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'partial'=>collect($sourceStatuses)->contains(fn (array $source): bool => $source['status'] === 'failed')];

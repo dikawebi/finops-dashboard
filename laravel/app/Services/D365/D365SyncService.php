@@ -28,21 +28,14 @@ class D365SyncService
 
     public function client(): D365ODataClient { return new D365ODataClient(config('services.d365', [])); }
     public function entityByKey(string $key): ?array { return collect(self::ENTITIES)->firstWhere('key', $key); }
-    public function transactionEntityKeys(): array { return ['gl_entries', 'gl_journal_entries', 'ledger_journal_lines', 'ledger_entry_journals', 'inventory_movement_entries']; }
-    public function resetTransactionData(): void
+    public function discardBatchStaging(array $batchIds): void
     {
-        $entities = $this->transactionEntityKeys();
-        DB::transaction(function () use ($entities): void {
-            DB::table('d365_raw_records')->whereIn('entity_key', $entities)->delete();
-            DB::table('d365_typed_records')->whereIn('entity_key', $entities)->delete();
-            DB::table('gl_entries')->where('source_type', 'd365')->delete();
-        });
-    }
-    public function clearTransactionStaging(): void
-    {
-        $this->resetTransactionData();
-        DB::transaction(function (): void {
-            DB::table('jobs')->where('payload', 'like', '%RunD365Sync%')->delete();
+        if (!$batchIds) return;
+
+        DB::table('d365_sync_logs')->whereIn('batch_id', $batchIds)->get(['id', 'entity_key'])->each(function (object $log): void {
+            $pendingKey = '__pending_'.$log->id.'_'.$log->entity_key;
+            DB::table('d365_raw_records')->where('entity_key', $pendingKey)->delete();
+            DB::table('d365_typed_records')->where('entity_key', $pendingKey)->delete();
         });
     }
     public function ensureQueueWorker(): void
@@ -80,7 +73,7 @@ class D365SyncService
         $fetched = $inserted = $updated = $pages = 0;
         $maxSourceKey = null;
         $usesSnapshot = in_array($entity['mode'], ['snapshot', 'replace'], true);
-        $storageKey = $usesSnapshot ? '__pending_'.$logId.'_'.$entity['key'] : $entity['key'];
+        $storageKey = '__pending_'.$logId.'_'.$entity['key'];
         try {
             if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
             $client = $this->client();
@@ -92,7 +85,8 @@ class D365SyncService
                     $sourceKey = $this->sourceKey($source);
                     if ($entity['mode'] === 'incremental' && ctype_digit($sourceKey) && ($maxSourceKey === null || (int) $sourceKey > (int) $maxSourceKey)) $maxSourceKey = $sourceKey;
                     $raw = ['entity_key' => $storageKey, 'entity_name' => $entity['entity'], 'source_key' => $sourceKey, 'company' => $this->company($source, $entity), 'payload' => json_encode($source), 'created_at' => now(), 'updated_at' => now()];
-                    $existing = DB::table('d365_raw_records')->where(['entity_key' => $storageKey, 'source_key' => $sourceKey])->exists();
+                    $existingEntityKey = $usesSnapshot ? $storageKey : $entity['key'];
+                    $existing = DB::table('d365_raw_records')->where(['entity_key' => $existingEntityKey, 'source_key' => $sourceKey])->exists();
                     DB::table('d365_raw_records')->upsert([$raw], ['entity_key', 'source_key'], ['entity_name', 'company', 'payload', 'updated_at']);
                     $existing ? $updated++ : $inserted++;
                     $typed = $this->typed($entity, $source, $sourceKey);
@@ -109,20 +103,29 @@ class D365SyncService
             }
             $pages = (int) ceil($fetched / 1000);
             DB::transaction(function () use ($usesSnapshot, $entity, $storageKey, $logId, $fetched, $inserted, $updated, $pages, $maxSourceKey): void {
+                if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
                 if ($usesSnapshot) {
                     DB::table('d365_raw_records')->where('entity_key', $entity['key'])->delete();
                     DB::table('d365_typed_records')->where('entity_key', $entity['key'])->delete();
-                    DB::table('d365_raw_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
-                    DB::table('d365_typed_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
+                } else {
+                    DB::table('d365_raw_records')->where('entity_key', $storageKey)->orderBy('id')->chunkById(500, function ($records) use ($entity): void {
+                        $keys = $records->pluck('source_key')->all();
+                        DB::table('d365_raw_records')->where('entity_key', $entity['key'])->whereIn('source_key', $keys)->delete();
+                    });
+                    DB::table('d365_typed_records')->where('entity_key', $storageKey)->orderBy('id')->chunkById(500, function ($records) use ($entity): void {
+                        $keys = $records->pluck('source_key')->all();
+                        DB::table('d365_typed_records')->where('entity_key', $entity['key'])->whereIn('source_key', $keys)->delete();
+                    });
                 }
+                DB::table('d365_raw_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
+                DB::table('d365_typed_records')->where('entity_key', $storageKey)->update(['entity_key' => $entity['key']]);
+                if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
                 DB::table('d365_sync_logs')->where('id', $logId)->update(['status' => 'success', 'fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated, 'pages' => $pages, 'progress_percent' => 100, 'max_source_key' => $maxSourceKey, 'updated_at' => now()]);
             });
             return ['status' => 'success', 'entity' => $entity, 'fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated];
         } catch (\Throwable $exception) {
-            if ($usesSnapshot) {
-                DB::table('d365_raw_records')->where('entity_key', $storageKey)->delete();
-                DB::table('d365_typed_records')->where('entity_key', $storageKey)->delete();
-            }
+            DB::table('d365_raw_records')->where('entity_key', $storageKey)->delete();
+            DB::table('d365_typed_records')->where('entity_key', $storageKey)->delete();
             $status = $this->stopRequested() ? 'stopped' : 'failed';
             DB::table('d365_sync_logs')->where('id', $logId)->update(['status' => $status, 'fetched' => $fetched, 'message' => $exception->getMessage(), 'updated_at' => now()]);
             return ['status' => $status, 'entity' => $entity, 'fetched' => $fetched, 'error' => $exception->getMessage()];
@@ -232,13 +235,16 @@ class D365SyncService
 
             DB::table('d365_sync_logs')->where('id', $logId)->update(['fetched' => $fetched, 'inserted' => $inserted, 'updated' => $updated, 'progress_percent' => 95, 'message' => sprintf('Header lookup selesai: %d jurnal posted; menulis %d transaksi ke staging…', count($postedHeaders), count($typedRows)), 'updated_at' => $now]);
 
+            if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
             DB::transaction(function () use ($entity, $company, $from, $dateTo, $existingKeys, $typedRows, $rawRows): void {
+                if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
                 if ($existingKeys) {
                     DB::table('d365_typed_records')->where('entity_key', $entity['key'])->whereIn('source_key', $existingKeys)->delete();
                     DB::table('d365_raw_records')->where('entity_key', $entity['key'])->whereIn('source_key', $existingKeys)->delete();
                 }
                 foreach (array_chunk(array_values($typedRows), 250) as $chunk) DB::table('d365_typed_records')->insert($chunk);
                 foreach (array_chunk($rawRows, 250) as $chunk) DB::table('d365_raw_records')->insert($chunk);
+                if ($this->stopRequested()) throw new D365Exception('Sync dihentikan oleh user.');
             });
 
             $message = sprintf('Month staging replaced with %d posted rows from %d transactions; %d journal headers matched IsPosted = Yes. Unposted rows were skipped.', count($typedRows), $fetched, count($postedHeaders));

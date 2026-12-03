@@ -51,7 +51,10 @@ class RunD365Sync implements ShouldQueue
                 DB::table('d365_sync_batches')->where('id', $batchId)->update(['overlap_rows' => $import['overlap_rows']]);
                 $message = sprintf('Imported %d GL rows (%d mapped, %d unmapped).', $import['rows'], $import['mapped'], $import['unmapped']);
                 $period = $this->selectedFullMonth();
-                if ($this->trigger !== 'auto' && $period !== null) {
+                if ($sync->stopRequested()) {
+                    $writebackStatus = 'skipped';
+                    $writebackMessage = 'Skipped because the D365 sync was stopped.';
+                } elseif ($this->trigger !== 'auto' && $period !== null) {
                     try {
                         $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
                         $writebackStatus = 'success';
@@ -80,7 +83,7 @@ class RunD365Sync implements ShouldQueue
                 ]);
 
                 try {
-                    $sheetsResult = app(GoogleSheetsProductionSync::class)->sync($period);
+                    $sheetsResult = app(GoogleSheetsProductionSync::class)->sync($period, fn (): bool => $sync->stopRequested());
                     $sourceStatuses = $sheetsResult['source_statuses'] ?? [];
                     $successfulSources = collect($sourceStatuses)->where('status', 'success')->count();
                     $failedSources = collect($sourceStatuses)->where('status', 'failed')->count();
@@ -163,7 +166,9 @@ class RunD365Sync implements ShouldQueue
             $status = $sync->stopRequested() ? 'stopped' : (($failed || $writebackStatus === 'failed') ? 'partial' : 'success');
             DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $status, 'writeback_status' => $writebackStatus, 'writeback_message' => $writebackMessage, 'finished_at' => now(), 'updated_at' => now()]);
         } catch (\Throwable $exception) {
-            DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $sync->stopRequested() ? 'stopped' : 'failed', 'error_message' => $exception->getMessage(), 'finished_at' => now(), 'updated_at' => now()]);
+            $stopped = $sync->stopRequested();
+            DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $stopped ? 'stopped' : 'failed', 'error_message' => $exception->getMessage(), 'finished_at' => now(), 'updated_at' => now()]);
+            if ($stopped) return;
             throw $exception;
         }
     }

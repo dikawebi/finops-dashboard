@@ -17,6 +17,7 @@ class D365Sync extends Command
         if (!$sync->client()->enabled()) { $this->warn('D365 belum aktif atau credential belum lengkap.'); return self::SUCCESS; }
         $entityKey = (string) $this->option('entity');
         if ($entityKey !== 'all' && !$sync->entityByKey($entityKey)) { $this->error('Entity tidak dikenal.'); return self::FAILURE; }
+        $sync->clearStop();
         if ($this->option('queued')) {
             $dateFrom = $this->option('date-from');
             $dateTo = $this->option('date-to');
