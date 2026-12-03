@@ -16,12 +16,17 @@ class GoogleSheetsProductionSync
         };
         $assertNotStopped();
         $sourceStatuses = $parsed['sourceStatuses'];
+        $dashboardExcelStatus = $parsed['dashboardExcelStatus'];
+        $dashboardExcelPeriod = $this->dashboardExcelPeriod($parsed['dashboardExcelSelectedMonth'], $period);
+        $dashboardExcelSelectedMonth = $parsed['dashboardExcelSelectedMonth'];
+        $dashboardExcelRemarks = $parsed['dashboardExcelRemarks'];
+        $dashboardExcelRemarksByPeriod = $parsed['dashboardExcelRemarksByPeriod'];
         if (!collect($sourceStatuses)->contains(fn (array $source): bool => $source['status'] === 'success')) {
-            return ['rows'=>0,'details'=>0,'inventory_movements'=>0,'metrics'=>0,'periods'=>[],'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'partial'=>true];
+            return ['rows'=>0,'details'=>0,'inventory_movements'=>0,'metrics'=>0,'periods'=>[],'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'dashboard_excel_status'=>$dashboardExcelStatus,'partial'=>true];
         }
         $rows = $parsed['rows']; $details = $parsed['details']; $monthlyMetrics = $parsed['monthlyMetrics']; $productionPeriods = $parsed['productionPeriods']; $inventoryMovements = $parsed['inventoryMovements']; $dbCostSummary = $parsed['dbCostSummary']; $dbAccrualItems = $parsed['dbAccrualItems']; $dbDailyCogpParameters = $parsed['dbDailyCogpParameters']; $dbMiningBreakdown = $parsed['dbMiningBreakdown']; $dbEntityVolumes = $parsed['dbEntityVolumes']; $overheadAllocations = $parsed['overheadAllocations']; $washCostCategories = $parsed['washCostCategories']; $internalWaPeriods = $parsed['internalWaPeriods'];
         if ($sourceStatuses['DB']['status'] !== 'success') $internalWaPeriods = $this->preserveExistingCostBreakdowns($internalWaPeriods);
-        DB::transaction(function () use ($period, $rows, $details, $monthlyMetrics, $productionPeriods, $inventoryMovements, $dbCostSummary, $dbAccrualItems, $dbDailyCogpParameters, $dbMiningBreakdown, $dbEntityVolumes, $overheadAllocations, $washCostCategories, $internalWaPeriods, $sourceStatuses, $assertNotStopped): void {
+        DB::transaction(function () use ($period, $rows, $details, $monthlyMetrics, $productionPeriods, $inventoryMovements, $dbCostSummary, $dbAccrualItems, $dbDailyCogpParameters, $dbMiningBreakdown, $dbEntityVolumes, $overheadAllocations, $washCostCategories, $internalWaPeriods, $sourceStatuses, $dashboardExcelStatus, $dashboardExcelPeriod, $dashboardExcelSelectedMonth, $dashboardExcelRemarks, $dashboardExcelRemarksByPeriod, $assertNotStopped): void {
             $assertNotStopped();
             $periodStart = $period.'-01';
             $periodEnd = \Carbon\Carbon::createFromFormat('Y-m', $period)->endOfMonth()->toDateString();
@@ -91,9 +96,25 @@ class GoogleSheetsProductionSync
             $this->persistInternalWaPeriods($internalWaPeriods, null, $period);
             }
             $assertNotStopped();
-            DB::table('system_configs')->updateOrInsert(['key'=>'sheetsSync'], ['value'=>json_encode(['last_synced_at'=>now()->toIso8601String(),'rows'=>count($rows),'details'=>count($details),'db_cost_periods'=>$summaryPeriods,'db_accrual_periods'=>$accrualPeriods,'db_accrual_rows'=>count($dbAccrualItems),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'db_wash_cost_category_rows'=>count($washCostCategories),'source_statuses'=>$sourceStatuses]),'updated_at'=>now(),'created_at'=>now()]);
+            $syncMetadata = json_decode((string) DB::table('system_configs')->where('key', 'sheetsSync')->value('value'), true) ?: [];
+            $syncMetadata = array_merge($syncMetadata, ['last_synced_at'=>now()->toIso8601String(),'rows'=>count($rows),'details'=>count($details),'db_cost_periods'=>$summaryPeriods,'db_accrual_periods'=>$accrualPeriods,'db_accrual_rows'=>count($dbAccrualItems),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'db_wash_cost_category_rows'=>count($washCostCategories),'source_statuses'=>$sourceStatuses]);
+            $remarksByPeriod = is_array($syncMetadata['dashboard_excel_remarks_by_period'] ?? null) ? $syncMetadata['dashboard_excel_remarks_by_period'] : [];
+            $legacyPeriod = $syncMetadata['dashboard_excel_period'] ?? null;
+            if ($legacyPeriod && !array_key_exists($legacyPeriod, $remarksByPeriod)) {
+                $remarksByPeriod[$legacyPeriod] = $syncMetadata['dashboard_excel_remarks'] ?? [];
+            }
+            if ($dashboardExcelStatus['status'] === 'success') {
+                $remarksByPeriod = array_merge($remarksByPeriod, $dashboardExcelRemarksByPeriod);
+                $syncMetadata['dashboard_excel_remarks_by_period'] = $remarksByPeriod;
+                $syncMetadata['dashboard_excel_period'] = $dashboardExcelPeriod;
+                $syncMetadata['dashboard_excel_selected_month'] = $dashboardExcelSelectedMonth;
+                $syncMetadata['dashboard_excel_remarks'] = $dashboardExcelRemarks;
+                $syncMetadata['dashboard_excel_synced_at'] = now()->toIso8601String();
+            }
+            $syncMetadata['dashboard_excel_status'] = $dashboardExcelStatus;
+            DB::table('system_configs')->updateOrInsert(['key'=>'sheetsSync'], ['value'=>json_encode($syncMetadata),'updated_at'=>now(),'created_at'=>now()]);
         });
-        return ['rows'=>count($rows),'details'=>count($details),'inventory_movements'=>count($inventoryMovements),'metrics'=>count($monthlyMetrics, COUNT_RECURSIVE) - count($monthlyMetrics),'db_cost_rows'=>array_sum(array_map('count', $dbCostSummary)),'db_accrual_rows'=>count($dbAccrualItems),'daily_cogp_parameters'=>count($dbDailyCogpParameters),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'overhead_allocation_periods'=>count($overheadAllocations),'internal_wa_periods'=>count($internalWaPeriods),'internal_wa_source'=>'Google Sheets · WA COGP-COGS','wash_cost_category_rows'=>count($washCostCategories),'wash_cost_periods'=>array_values(array_unique(array_column($washCostCategories,'period'))),'periods'=>array_keys($productionPeriods),'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'partial'=>collect($sourceStatuses)->contains(fn (array $source): bool => $source['status'] === 'failed')];
+        return ['rows'=>count($rows),'details'=>count($details),'inventory_movements'=>count($inventoryMovements),'metrics'=>count($monthlyMetrics, COUNT_RECURSIVE) - count($monthlyMetrics),'db_cost_rows'=>array_sum(array_map('count', $dbCostSummary)),'db_accrual_rows'=>count($dbAccrualItems),'daily_cogp_parameters'=>count($dbDailyCogpParameters),'db_mining_breakdown_rows'=>count($dbMiningBreakdown),'db_entity_volume_rows'=>count($dbEntityVolumes),'overhead_allocation_periods'=>count($overheadAllocations),'internal_wa_periods'=>count($internalWaPeriods),'internal_wa_source'=>'Google Sheets · WA COGP-COGS','wash_cost_category_rows'=>count($washCostCategories),'wash_cost_periods'=>array_values(array_unique(array_column($washCostCategories,'period'))),'periods'=>array_keys($productionPeriods),'synced_at'=>now()->toIso8601String(),'source_statuses'=>$sourceStatuses,'dashboard_excel_status'=>$dashboardExcelStatus,'dashboard_excel_period'=>$dashboardExcelPeriod,'dashboard_excel_remark_rows'=>count($dashboardExcelRemarks),'partial'=>collect($sourceStatuses)->contains(fn (array $source): bool => $source['status'] === 'failed')];
     }
 
     /** Synchronize only the WA COGP-COGS inputs used by Internal Cost/MT. */
@@ -187,7 +208,7 @@ class GoogleSheetsProductionSync
     public function preview(string $period): array
     {
         $data = $this->forPeriod($this->readAndParse($period), $period);
-        return ['rows'=>count($data['rows']),'details'=>count($data['details']),'metric_periods'=>array_keys($data['monthlyMetrics']),'periods'=>array_keys($data['productionPeriods']),'monthly_metrics'=>$data['monthlyMetrics'],'db_cost_rows'=>array_sum(array_map('count', $data['dbCostSummary'])),'overhead_allocation_periods'=>count($data['overheadAllocations']),'sample_overhead_allocation'=>array_slice($data['overheadAllocations'],0,5),'internal_wa_periods'=>count($data['internalWaPeriods']),'sample_internal_wa'=>array_slice($data['internalWaPeriods'],0,5),'wash_cost_category_rows'=>count($data['washCostCategories']),'sample_wash_cost_categories'=>array_slice($data['washCostCategories'],0,5),'db_accrual_rows'=>count($data['dbAccrualItems']),'daily_cogp_parameters'=>count($data['dbDailyCogpParameters']),'db_mining_breakdown_rows'=>count($data['dbMiningBreakdown']),'db_entity_volume_rows'=>count($data['dbEntityVolumes']),'sample_mining_breakdown'=>array_slice($data['dbMiningBreakdown'],0,5),'sample_entity_volumes'=>array_slice($data['dbEntityVolumes'],0,5),'sample_accruals'=>array_slice($data['dbAccrualItems'],0,8),'samples'=>array_slice($data['rows'],0,5),'sample_details'=>array_slice($data['details'],0,12),'source_statuses'=>$data['sourceStatuses']];
+        return ['rows'=>count($data['rows']),'details'=>count($data['details']),'metric_periods'=>array_keys($data['monthlyMetrics']),'periods'=>array_keys($data['productionPeriods']),'monthly_metrics'=>$data['monthlyMetrics'],'db_cost_rows'=>array_sum(array_map('count', $data['dbCostSummary'])),'overhead_allocation_periods'=>count($data['overheadAllocations']),'sample_overhead_allocation'=>array_slice($data['overheadAllocations'],0,5),'internal_wa_periods'=>count($data['internalWaPeriods']),'sample_internal_wa'=>array_slice($data['internalWaPeriods'],0,5),'wash_cost_category_rows'=>count($data['washCostCategories']),'sample_wash_cost_categories'=>array_slice($data['washCostCategories'],0,5),'db_accrual_rows'=>count($data['dbAccrualItems']),'daily_cogp_parameters'=>count($data['dbDailyCogpParameters']),'db_mining_breakdown_rows'=>count($data['dbMiningBreakdown']),'db_entity_volume_rows'=>count($data['dbEntityVolumes']),'sample_mining_breakdown'=>array_slice($data['dbMiningBreakdown'],0,5),'sample_entity_volumes'=>array_slice($data['dbEntityVolumes'],0,5),'sample_accruals'=>array_slice($data['dbAccrualItems'],0,8),'samples'=>array_slice($data['rows'],0,5),'sample_details'=>array_slice($data['details'],0,12),'source_statuses'=>$data['sourceStatuses'],'dashboard_excel_status'=>$data['dashboardExcelStatus'],'dashboard_excel_selected_month'=>$data['dashboardExcelSelectedMonth'],'dashboard_excel_period'=>$this->dashboardExcelPeriod($data['dashboardExcelSelectedMonth'], $period),'dashboard_excel_remarks'=>count($data['dashboardExcelRemarks'])];
     }
 
     private function forPeriod(array $data, string $period): array
@@ -214,6 +235,10 @@ class GoogleSheetsProductionSync
             'DB'=>['status'=>'failed','message'=>'Belum diproses.','rows'=>0],
             'WA COGP-COGS'=>['status'=>'failed','message'=>'Belum diproses.','rows'=>0],
         ];
+        $dashboardExcelRemarks = [];
+        $dashboardExcelRemarksByPeriod = [];
+        $dashboardExcelSelectedMonth = null;
+        $dashboardExcelStatus = ['status'=>'failed','message'=>'Not read.','rows'=>0];
         $rows = $details = $productionPeriods = $inventoryMovements = $monthlyMetrics = $dbCostSummary = $dbAccrualItems = $dbDailyCogpParameters = $dbMiningBreakdown = $dbEntityVolumes = $overheadAllocations = $internalWaPeriods = $washCostCategories = $sheetMovements = [];
         try {
             $config = config('services.google_sheets');
@@ -225,13 +250,13 @@ class GoogleSheetsProductionSync
         } catch (\Throwable $error) {
             foreach ($sourceStatuses as &$status) $status = ['status'=>'failed','message'=>$error->getMessage(),'rows'=>0];
             unset($status);
-            return compact('rows','details','monthlyMetrics','dbCostSummary','dbAccrualItems','dbDailyCogpParameters','dbMiningBreakdown','dbEntityVolumes','productionPeriods','inventoryMovements','overheadAllocations','internalWaPeriods','washCostCategories','sourceStatuses');
+            return compact('rows','details','monthlyMetrics','dbCostSummary','dbAccrualItems','dbDailyCogpParameters','dbMiningBreakdown','dbEntityVolumes','productionPeriods','inventoryMovements','overheadAllocations','internalWaPeriods','washCostCategories','sourceStatuses','dashboardExcelRemarks','dashboardExcelRemarksByPeriod','dashboardExcelSelectedMonth','dashboardExcelStatus');
         }
         $sheet = str_replace("'", "''", $config['sheet_name'] ?? 'Produksi');
         try {
         $values = [];
         for ($start = 1; $start <= 50000; $start += 500) {
-            $range = "'{$sheet}'!A{$start}:AX".($start + 499);
+            $range = "'{$sheet}'!A{$start}:AY".($start + 499);
             $url = 'https://sheets.googleapis.com/v4/spreadsheets/'.rawurlencode($spreadsheet).'/values/'.rawurlencode($range);
             $response = Http::withToken($token)->timeout(60)->get($url, ['valueRenderOption' => 'UNFORMATTED_VALUE']);
             if ($response->failed()) throw new RuntimeException('Google Sheets API gagal: HTTP '.$response->status().' '.$response->json('error.message', ''));
@@ -261,6 +286,16 @@ class GoogleSheetsProductionSync
             $coal = $this->number($get($coalColumn));
             $routes = ['bua_to_port' => ['PT BP' => $this->number($get(28)), 'PT SMA' => $this->number($get(30)), 'PT HRS' => $this->number($get(32))], 'wp_to_port' => ['PT BP (WP)' => $this->number($get(29)), 'PT SMA (WP)' => $this->number($get(31)), 'PT HRS (WP)' => $this->number($get(33))]];
             $rows[] = ['production_date' => $date, 'period' => $period, 'coal_getting_mt' => $coal, 'routes' => json_encode($routes), 'source' => 'google_sheets', 'updated_at' => now(), 'created_at' => now()];
+            foreach ([
+                ['activity'=>'Coal Getting','metric'=>'overview_volume','column'=>19,'unit'=>'MT'],
+                ['activity'=>'Coal Getting','metric'=>'overview_cogp','column'=>49,'unit'=>'USD'],
+                ['activity'=>'Coal Getting','metric'=>'overview_overhead','column'=>50,'unit'=>'USD'],
+                ['activity'=>'Coal Hauling','metric'=>'overview_volume','column'=>46,'unit'=>'MT'],
+                ['activity'=>'Coal Hauling','metric'=>'overview_cogp','column'=>47,'unit'=>'USD'],
+                ['activity'=>'Coal Hauling','metric'=>'overview_overhead','column'=>48,'unit'=>'USD'],
+            ] as $overviewMetric) {
+                $details[] = $this->detail($date, $overviewMetric, $this->number($cells[$overviewMetric['column']] ?? null));
+            }
             foreach ([['activity'=>'OB Removal','location'=>'Takalot','metric'=>'Freedig','column'=>2,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'Takalot','metric'=>'Blasting','column'=>3,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'Takalot','metric'=>'Parting','column'=>4,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'Takalot','metric'=>'Soil','column'=>5,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'Takalot','metric'=>'Mud','column'=>6,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'North G','metric'=>'Freedig','column'=>7,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'North G','metric'=>'Blasting','column'=>8,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'North G','metric'=>'Parting','column'=>9,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'North G','metric'=>'Soil','column'=>10,'unit'=>'Bcm'],['activity'=>'OB Removal','location'=>'North G','metric'=>'Mud','column'=>11,'unit'=>'Bcm'],['activity'=>'Coal Getting','location'=>'Takalot','metric'=>'coal_getting','column'=>17],['activity'=>'Coal Getting','location'=>'North G','metric'=>'coal_getting','column'=>18]] as $mapping) { $mapping['activity_type'] = $mapping['activity'] === 'OB Removal' ? $mapping['metric'] : null; $details[] = $this->detail($date, $mapping, $this->number($get($mapping['column']))); }
             foreach ([['route'=>'BUA to Port','contractors'=>[28=>'PT BP',30=>'PT SMA',32=>'PT HRS']],['route'=>'Washing Plant to Port','contractors'=>[29=>'PT BP (WP)',31=>'PT SMA (WP)',33=>'PT HRS (WP)']],['route'=>'BUA to Washing Plant','contractors'=>[36=>'PT.BP',37=>'PT. SMA',38=>'PT.HRS']]] as $route) foreach ($route['contractors'] as $column=>$contractor) $details[] = $this->detail($date, ['activity'=>'Coal Hauling','route'=>$route['route'],'contractor'=>$contractor,'metric'=>'quantity'], $this->number($get($column)));
             foreach ([34,35] as $column) {
@@ -322,6 +357,30 @@ class GoogleSheetsProductionSync
             $overheadAllocations = $internalWaPeriods = [];
             $sourceStatuses['WA COGP-COGS'] = ['status'=>'failed','message'=>$error->getMessage(),'rows'=>0];
         }
+        try {
+            if (!$selectedPeriod) throw new RuntimeException('A selected period is required to calculate activity remarks.');
+            $sourceRanges = [
+                'abc'=>"'ABC Monthly'!A5:H388",
+                'db_old'=>"'DB old'!G2:T111",
+                'activities'=>"'Var Driver Calc'!B15:C44",
+            ];
+            $remarkInputs = [];
+            foreach ($sourceRanges as $key => $range) {
+                $url = 'https://sheets.googleapis.com/v4/spreadsheets/'.rawurlencode($spreadsheet).'/values/'.rawurlencode($range);
+                $response = Http::withToken($token)->timeout(60)->get($url, ['valueRenderOption'=>'UNFORMATTED_VALUE']);
+                if ($response->failed()) throw new RuntimeException("Google Sheets {$range} failed: HTTP ".$response->status().' '.$response->json('error.message', ''));
+                $remarkInputs[$key] = $response->json('values', []);
+            }
+            $dashboardExcelSelectedMonth = date('M', strtotime($selectedPeriod.'-01'));
+            for ($monthNumber = 1; $monthNumber <= 12; $monthNumber++) {
+                $targetPeriod = sprintf('%s-%02d', substr($selectedPeriod, 0, 4), $monthNumber);
+                $dashboardExcelRemarksByPeriod[$targetPeriod] = $this->calculateActivityRemarks($remarkInputs['abc'], $remarkInputs['db_old'], $remarkInputs['activities'], $targetPeriod);
+            }
+            $dashboardExcelRemarks = $dashboardExcelRemarksByPeriod[$selectedPeriod] ?? [];
+            $dashboardExcelStatus = ['status'=>'success','message'=>"Activity remarks recalculated for all months in ".substr($selectedPeriod, 0, 4)." from ABC Monthly, DB old, and Var Driver Calc.",'rows'=>count($dashboardExcelRemarks)];
+        } catch (\Throwable $error) {
+            $dashboardExcelStatus = ['status'=>'failed','message'=>$error->getMessage(),'rows'=>0];
+        }
         if ($sourceStatuses['Produksi']['status'] === 'success' && $selectedPeriod && !isset($productionPeriods[$selectedPeriod])) {
             $sourceStatuses['Produksi'] = ['status'=>'no_data','message'=>"Tidak ada baris produksi untuk {$selectedPeriod}; data tersimpan tidak diubah.",'rows'=>0];
         }
@@ -371,7 +430,134 @@ class GoogleSheetsProductionSync
             $barging = $sheet['bargingMT'] ?? null;
             if ($barging !== null && $barging > 0) $appendMovement($period, 'port', 'barging', -$barging, ['source'=>'Google Sheets Coal Wash / Barging']);
         }
-        return compact('rows','details','monthlyMetrics','dbCostSummary','dbAccrualItems','dbDailyCogpParameters','dbMiningBreakdown','dbEntityVolumes','productionPeriods','inventoryMovements','overheadAllocations','internalWaPeriods','washCostCategories','sourceStatuses');
+        return compact('rows','details','monthlyMetrics','dbCostSummary','dbAccrualItems','dbDailyCogpParameters','dbMiningBreakdown','dbEntityVolumes','productionPeriods','inventoryMovements','overheadAllocations','internalWaPeriods','washCostCategories','sourceStatuses','dashboardExcelRemarks','dashboardExcelRemarksByPeriod','dashboardExcelSelectedMonth','dashboardExcelStatus');
+    }
+
+    private function dashboardExcelPeriod(?string $month, string $selectedPeriod): ?string
+    {
+        return $month ? $selectedPeriod : null;
+    }
+
+    private function calculateActivityRemarks(array $abcRows, array $dbRows, array $activityRows, string $period): array
+    {
+        $months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        $monthIndex = (int) substr($period, 5, 2) - 1;
+        $month = $months[$monthIndex] ?? null;
+        if (!$month) throw new RuntimeException("Invalid activity-remark period: {$period}.");
+        $previousMonth = $monthIndex > 0 ? $months[$monthIndex - 1] : null;
+        $dbMonth = static function (int $rowNumber, ?string $name) use ($dbRows, $months): ?float {
+            if (!$name || !in_array($name, $months, true)) return null;
+            $monthColumn = array_search($name, $months, true);
+            $value = $dbRows[$rowNumber - 2][2 + $monthColumn] ?? null; // DB old range starts at G; months begin at I.
+            return is_numeric($value) ? (float) $value : null;
+        };
+        $dbFixed = static function (int $rowNumber) use ($dbRows): float {
+            $value = $dbRows[$rowNumber - 2][0] ?? null; // Column G.
+            return is_numeric($value) ? (float) $value : 0.0;
+        };
+        $abcSum = static function (?string $name, string $activity, string $counterpart, int $column) use ($abcRows): float {
+            if (!$name) return 0.0;
+            $sum = 0.0;
+            foreach ($abcRows as $row) {
+                if (strcasecmp(trim((string) ($row[0] ?? '')), $name) !== 0
+                    || strcasecmp(trim((string) ($row[2] ?? '')), $activity) !== 0
+                    || strcasecmp(trim((string) ($row[3] ?? '')), $counterpart) !== 0) continue;
+                if (is_numeric($row[$column] ?? null)) $sum += (float) $row[$column];
+            }
+            return $sum;
+        };
+        $format = static fn (float $value): string => str_replace(',', '.', number_format(abs($value), 2, '.', ','));
+        $remarks = [];
+
+        foreach ($activityRows as $row) {
+            $activity = trim((string) ($row[0] ?? ''));
+            $counterpart = trim((string) ($row[1] ?? ''));
+            if ($activity === '' || $counterpart === '') continue;
+
+            $quantityActivity = $activity === 'Coal Hauling Overdistance' ? 'Coal Getting' : $activity;
+            $currentQty = $abcSum($month, $quantityActivity, $counterpart, 4);
+            $previousQty = $abcSum($previousMonth, $quantityActivity, $counterpart, 4);
+            $currentCost1 = $abcSum($month, $activity, $counterpart, 5);
+            $previousCost1 = $abcSum($previousMonth, $activity, $counterpart, 5);
+            $currentCost2 = $abcSum($month, $activity, $counterpart, 6);
+            $previousCost2 = $abcSum($previousMonth, $activity, $counterpart, 6);
+            $currentRate = ($currentQty ? $currentCost1 / $currentQty : 0) + ($currentQty ? $currentCost2 / $currentQty : 0);
+            $previousRate = ($previousQty ? $previousCost1 / $previousQty : 0) + ($previousQty ? $previousCost2 / $previousQty : 0);
+
+            $c5 = $dbMonth(57, $month) ?? 0.0;
+            $c6 = $previousMonth ? ($dbMonth(57, $previousMonth) ?? 0.0) : 0.0;
+            $c7 = $dbMonth(58, $month) ?? 0.0;
+            $c8 = $previousMonth ? ($dbMonth(58, $previousMonth) ?? 0.0) : 0.0;
+            $c9 = $dbMonth(59, $month) ?? 0.0;
+
+            $drivers = array_fill(0, 8, 0.0); // FX, fuel price, blasting/freedig, distance, consumption, spend, volume, start/stop.
+            if ($previousMonth && $currentQty != 0.0 && $previousQty != 0.0 && $c5 != 0.0 && $c6 != 0.0) {
+                if ($counterpart === 'HRS') $drivers[0] = ($previousQty ? $previousCost2 / $previousQty : 0) * ($c6 / $c5 - 1);
+                elseif ($counterpart === 'SMA') $drivers[0] = $previousRate * ($c6 / $c5 - 1);
+            }
+            if ($previousMonth && $currentQty != 0.0 && $previousQty != 0.0 && $c5 != 0.0 && $c6 != 0.0 && $c7 != 0.0 && $c8 != 0.0 && in_array($counterpart, ['HRS','SMA'], true)) {
+                $previousRate2 = $previousQty ? $previousCost2 / $previousQty : 0;
+                $drivers[1] = $previousRate2 * ($c6 / $c5) * ($c7 / $c8 - 1);
+            }
+
+            $formulaError = false;
+            if ($previousMonth && $counterpart === 'HRS' && $activity === 'OB Removal' && $currentQty > 0 && $previousQty > 0) {
+                $currentDenominator = ($dbMonth(7, $month) ?? 0) + ($dbMonth(8, $month) ?? 0);
+                $previousDenominator = ($dbMonth(7, $previousMonth) ?? 0) + ($dbMonth(8, $previousMonth) ?? 0);
+                if ($currentDenominator == 0.0 || $previousDenominator == 0.0) $formulaError = true;
+                else $drivers[2] = ((($dbMonth(7, $month) ?? 0) * $dbFixed(76) + ($dbMonth(8, $month) ?? 0) * $dbFixed(77)) / $currentDenominator)
+                    - ((($dbMonth(7, $previousMonth) ?? 0) * $dbFixed(76) + ($dbMonth(8, $previousMonth) ?? 0) * $dbFixed(77)) / $previousDenominator);
+            }
+
+            if ($previousMonth && $currentQty > 0 && $previousQty > 0) {
+                $distanceRows = match (true) {
+                    $counterpart === 'HRS' && $activity === 'OB Removal' => [65, 78, 101, true],
+                    $counterpart === 'HRS' && $activity === 'Coal Hauling Overdistance' => [62, 82, 105, true],
+                    $counterpart === 'HRS' && $activity === 'Coal Hauling ROM BUA to Port' => [66, 86, 109, false],
+                    $counterpart === 'HRS' && $activity === 'Coal Hauling ROM BUA to WP' => [68, 87, 110, false],
+                    $counterpart === 'HRS' && $activity === 'Coal Hauling WP to Port' => [67, 88, 111, false],
+                    $counterpart === 'SMA' && $activity === 'Coal Hauling ROM BUA to Port' => [70, 93, null, false],
+                    $counterpart === 'SMA' && $activity === 'Coal Hauling ROM BUA to WP' => [71, 94, null, false],
+                    $counterpart === 'SMA' && $activity === 'Coal Hauling WP to Port' => [72, 95, null, false],
+                    default => null,
+                };
+                if ($distanceRows) {
+                    [$movementRow, $coefficientRow, $fuelCoefficientRow, $multiplyByTen] = $distanceRows;
+                    $movementDelta = ($dbMonth($movementRow, $month) ?? 0) - ($dbMonth($movementRow, $previousMonth) ?? 0);
+                    if ($counterpart === 'SMA') {
+                        if ($c5 == 0.0) $formulaError = true;
+                        else $drivers[3] = ($dbFixed($coefficientRow) / $c5) * $movementDelta;
+                    } else {
+                        $coefficient = $dbFixed($coefficientRow) + $dbFixed((int) $fuelCoefficientRow) * $c9;
+                        $drivers[3] = ($multiplyByTen ? 10 : 1) * $movementDelta * $coefficient;
+                    }
+                }
+            }
+
+            if ($counterpart === 'SMA' && $currentQty > 0 && $previousQty > 0) $drivers[4] = ($currentRate - $previousRate) - $drivers[0] - $drivers[1] - $drivers[5];
+            if ($counterpart === 'BP' && $currentQty > 0 && $previousQty > 0) {
+                $drivers[5] = (($currentCost1 + $currentCost2) - ($previousCost1 + $previousCost2)) / $previousQty;
+                $drivers[6] = ($currentCost1 + $currentCost2) * (1 / $currentQty - 1 / $previousQty);
+            }
+            if (($currentQty > 0 && $previousQty == 0.0) || ($currentQty == 0.0 && $previousQty > 0)) $drivers[7] = $currentRate - $previousRate;
+            if ($formulaError) continue; // The source AA formula errors for these rows; keep the displayed remark blank.
+
+            $netChange = $currentRate - $previousRate;
+            if (count(array_filter($drivers, static fn (float $value): bool => abs($value) >= 0.005)) === 0 && abs($netChange) < 0.005) {
+                $remark = 'No material cost variance | Net impact < $0.01/MT';
+            } else {
+                $labels = ['FX','Fuel price','Blasting/Freedig','Distance/Overdistance','Fuel consumption','Spend','Volume/Throughput','Start/Stop'];
+                $remark = '';
+                foreach ($drivers as $index => $value) if (abs($value) >= 0.005) $remark .= $labels[$index].' '.($value >= 0 ? '+$' : '-$').$format($value).'/MT; ';
+                $totalDriver = array_sum($drivers);
+                $remark .= abs($totalDriver) < 0.005 ? 'Net driver < $0.01/MT' : 'Total driver '.($totalDriver >= 0 ? '+$' : '-$').$format($totalDriver).'/MT';
+                $check = $totalDriver - $netChange;
+                if (abs($check) >= 0.005) $remark .= ' | Check '.($check >= 0 ? '+$' : '-$').$format($check).'/MT';
+            }
+            $remarks[] = ['activity'=>$activity,'counterpart'=>$counterpart,'remark'=>$remark];
+        }
+
+        return $remarks;
     }
 
     private function parseDbMiningBreakdown(array $rows, array $periods): array

@@ -120,7 +120,7 @@ class DashboardController extends Controller
         $metrics = MonthlyMetric::period($period)->get()->keyBy('metric_key');
         if ($mode === 'ytd') {
             $metricRows = MonthlyMetric::query()->whereBetween('period', [$yearStart, $period])->orderBy('period')->get()->groupBy('metric_key');
-            $metrics = $metricRows->map(function ($rows, string $key): object {
+            $metrics = $metricRows->map(function ($rows, string $key) use ($period): object {
                 $available = $rows->filter(fn ($row): bool => $row->value !== null);
                 $missing = $rows->filter(fn ($row): bool => $row->value === null)->pluck('period')->values()->all();
                 $sample = $rows->first();
@@ -161,7 +161,7 @@ class DashboardController extends Controller
         ]]);
     }
 
-    public function overviewDaily(Request $request, D365AllocationService $allocation, DailyCogpService $dailyCogp): JsonResponse
+    public function overviewDaily(Request $request): JsonResponse
     {
         [$period, $mode] = $this->periodMode($request);
         $report = (string) $request->query('report', 'external');
@@ -175,8 +175,12 @@ class DashboardController extends Controller
         $daily = DailyProduction::query()->whereBetween('period', [$fromPeriod, $period])->where('source', 'google_sheets')
             ->whereNotNull('coal_getting_mt')->orderBy('production_date')->get(['production_date','coal_getting_mt']);
         $activities = \Illuminate\Support\Facades\DB::table('production_activity_details')->whereBetween('production_date', [$fromDate, $toDate])
-            ->where('source', 'google_sheets')->whereNotNull('value')->get(['production_date','activity','activity_type','route','contractor','metric','value']);
+            ->where('source', 'google_sheets')->where(function ($query): void {
+                $query->whereNotNull('value')->orWhereIn('metric', ['overview_volume','overview_cogp','overview_overhead']);
+            })->get(['production_date','activity','activity_type','route','contractor','metric','value']);
         $dailyMap = [];
+        $dailySheetCosts = [];
+        $hasHaulingSummary = [];
         foreach ($daily as $row) {
             $date = $row->production_date->format('Y-m-d');
             $dailyMap[$date] = ['date'=>$date,'coal'=>(float) $row->coal_getting_mt,'ob'=>null,'hauling'=>null];
@@ -184,66 +188,38 @@ class DashboardController extends Controller
         foreach ($activities as $row) {
             $date = substr((string) $row->production_date, 0, 10);
             $dailyMap[$date] ??= ['date'=>$date,'coal'=>null,'ob'=>null,'hauling'=>null];
-            if (strcasecmp((string) $row->activity, 'OB Removal') === 0) $dailyMap[$date]['ob'] = (float) ($dailyMap[$date]['ob'] ?? 0) + (float) $row->value;
-            if (strcasecmp((string) $row->activity, 'Coal Hauling') === 0 && strcasecmp((string) $row->metric, 'quantity') === 0) $dailyMap[$date]['hauling'] = (float) ($dailyMap[$date]['hauling'] ?? 0) + (float) $row->value;
-        }
-
-        $glRows = GlEntry::query()->where('source_type', 'd365')->whereBetween('period', [$fromPeriod, $period])
-            ->whereBetween('entry_date', [$fromDate, $toDate])->get(['entry_date','main_account','amount_reporting','costing_to','valuation_to','activity','location','department','group_activity']);
-        $costs = [];
-        $glMonths = [];
-        $mappingCache = [];
-        foreach ($glRows as $entry) {
-            $date = $entry->entry_date?->format('Y-m-d');
-            if (!$date) continue;
-            $code = (string) $entry->main_account;
-            if (!preg_match('/^[5-9]/', $code)) continue;
-            $glMonths[substr($date, 0, 7)] = true;
-            $key = implode('|', [(string)$entry->main_account,(string)$entry->activity,(string)$entry->location,(string)$entry->department,(string)$entry->group_activity]);
-            $mapping = $mappingCache[$key] ??= $allocation->resolveGlEntry($entry);
-            $costing = strtolower(trim((string) ($mapping['costing_to'] ?? $entry->costing_to)));
-            $valuation = strtolower(preg_replace('/[\s_-]+/', '', trim((string) ($mapping['valuation_to'] ?? $entry->valuation_to))));
-            $head = substr($code, 0, 1);
-            $isDirect = preg_replace('/[\s_-]+/', '', $costing) === 'directexpense';
-            $isExpense = $report === 'internal'
-                ? (in_array($head, ['5','6'], true) && !in_array($code, ['6000003','6000004'], true) && $isDirect && (str_contains($valuation, 'mining') || str_contains($valuation, 'pit')))
-                : (in_array($head, ['7','8','9'], true) || preg_match('/^ga$|admin|overhead/', $costing) || ($isDirect && $valuation === 'notvaluated'));
-            $costs[$date] ??= ['date'=>$date,'ga'=>0.0,'haulingGL'=>0.0];
-            if ($isExpense) {
-                $costs[$date]['ga'] += (float) $entry->amount_reporting;
-            } elseif (preg_match('/haul/i', $costing) && !preg_match('/direct.?expense|sell|market|mkt/i', $costing)) {
-                // Match localhost:3000: contractor accrual accounts are already
-                // priced from Sheets and must not be counted again as GL hauling.
-                static $contractorAccounts = null;
-                if ($contractorAccounts === null) {
-                    $contractorAccounts = array_fill_keys(['5000407','5000408','5000409','5000411'], true);
-                    foreach (\App\Models\CostAccount::query()->where('parent_code', '5000400')->pluck('account_code') as $childCode) {
-                        $contractorAccounts[(string) $childCode] = true;
-                    }
-                }
-                if (!isset($contractorAccounts[$code])) $costs[$date]['haulingGL'] += (float) $entry->amount_reporting;
+            if ($row->activity === 'Coal Getting' && $row->metric === 'overview_volume') $dailyMap[$date]['coal'] = $row->value === null ? null : (float) $row->value;
+            if ($row->activity === 'Coal Hauling' && $row->metric === 'overview_volume') {
+                $dailyMap[$date]['hauling'] = $row->value === null ? null : (float) $row->value;
+                $hasHaulingSummary[$date] = true;
             }
+            if (in_array($row->metric, ['overview_cogp','overview_overhead'], true)) {
+                $dailySheetCosts[$date][$row->activity][$row->metric] = $row->value === null ? null : (float) $row->value;
+            }
+            if (strcasecmp((string) $row->activity, 'OB Removal') === 0) $dailyMap[$date]['ob'] = (float) ($dailyMap[$date]['ob'] ?? 0) + (float) $row->value;
+            if (strcasecmp((string) $row->activity, 'Coal Hauling') === 0 && strcasecmp((string) $row->metric, 'quantity') === 0 && !isset($hasHaulingSummary[$date])) $dailyMap[$date]['hauling'] = (float) ($dailyMap[$date]['hauling'] ?? 0) + (float) $row->value;
         }
-        $accrualItems = \Illuminate\Support\Facades\DB::table('db_accrual_items')->whereBetween('period', [$fromPeriod, $period])->get();
-        $cogpParameters = \Illuminate\Support\Facades\DB::table('db_daily_cogp_parameters')->whereBetween('period', [$fromPeriod, $period])->get();
-        $calculatedCogp = $dailyCogp->calculate($daily, $activities, $accrualItems, $cogpParameters);
-        $contractorHauling = $dailyCogp->calculateContractorHauling($activities, $accrualItems);
-        $costDates = array_values(array_unique([...array_keys($costs), ...array_keys($calculatedCogp)]));
+        $costDates = array_keys($dailyMap);
         sort($costDates);
-        $costSeries = array_map(static fn (string $date): array => [
-            'date'=>$date,
-            'cogp'=>($calculatedCogp[$date]['cogp'] ?? null) !== null && ($contractorHauling[$date]['amount'] ?? null) !== null && isset($glMonths[substr($date, 0, 7)])
-                ? $calculatedCogp[$date]['cogp'] + $contractorHauling[$date]['amount'] + ($costs[$date]['haulingGL'] ?? 0.0)
-                : null,
-            'operation'=>$calculatedCogp[$date]['operation'] ?? null,
-            'fuel'=>$calculatedCogp[$date]['fuel'] ?? null,
-            'haulingContractor'=>$contractorHauling[$date]['amount'] ?? null,
-            'haulingGL'=>isset($glMonths[substr($date, 0, 7)]) ? ($costs[$date]['haulingGL'] ?? 0.0) : null,
-            'haulingMissing'=>$contractorHauling[$date]['missing'] ?? [],
-            'cogpAvailable'=>($calculatedCogp[$date]['cogp'] ?? null) !== null && ($contractorHauling[$date]['amount'] ?? null) !== null && isset($glMonths[substr($date, 0, 7)]),
-            'ga'=>$costs[$date]['ga'] ?? 0.0,
-            'gaAvailable'=>isset($costs[$date]),
-        ], $costDates);
+        $costSeries = array_map(static function (string $date) use ($dailySheetCosts): array {
+            $mining = $dailySheetCosts[$date]['Coal Getting'] ?? [];
+            $hauling = $dailySheetCosts[$date]['Coal Hauling'] ?? [];
+            $miningCogp = $mining['overview_cogp'] ?? null;
+            $haulingCogp = $hauling['overview_cogp'] ?? null;
+            $miningOverhead = $mining['overview_overhead'] ?? null;
+            $haulingOverhead = $hauling['overview_overhead'] ?? null;
+            return [
+                'date'=>$date,
+                'coalGettingCogp'=>$miningCogp,
+                'coalHaulingCogp'=>$haulingCogp,
+                'cogp'=>$miningCogp !== null && $haulingCogp !== null ? $miningCogp + $haulingCogp : null,
+                'coalGettingOverhead'=>$miningOverhead,
+                'coalHaulingOverhead'=>$haulingOverhead,
+                'overhead'=>$miningOverhead !== null && $haulingOverhead !== null ? $miningOverhead + $haulingOverhead : null,
+                'cogpAvailable'=>$miningCogp !== null && $haulingCogp !== null,
+                'overheadAvailable'=>$miningOverhead !== null && $haulingOverhead !== null,
+            ];
+        }, $costDates);
         // The DB-sheet quantity rows are authoritative for contractor volumes.
         // In particular, BP volume is not an accrual row and must not be filtered out.
         $haulingEntities = \Illuminate\Support\Facades\DB::table('db_entity_volumes')
@@ -256,7 +232,7 @@ class DashboardController extends Controller
         return response()->json(['success'=>true,'data'=>[
             'haulingEntities'=>$haulingEntities,'miningBreakdown'=>$miningBreakdown,
             'daily'=>array_values($dailyMap),'costs'=>$costSeries,
-            'source'=>'Synced Google Sheets production + DB accrual inputs for COGP; D365 dated GL for the selected report basis','reportType'=>$report,'mode'=>$mode,'period'=>$period,
+            'source'=>'Google Sheets Produksi: T/AU volume, AX/AV COGP, AY/AW overhead','reportType'=>$report,'mode'=>$mode,'period'=>$period,
             'sheetsLastSyncedAt'=>SystemConfig::get('sheetsSync', [])['last_synced_at'] ?? null,
         ]]);
     }
@@ -388,6 +364,11 @@ class DashboardController extends Controller
     {
         [$period, $mode] = $this->periodMode($request);
         $sync = SystemConfig::get('sheetsSync', []);
+        $remarkValues = DbCostRemark::query()->where('period', $period)->get()
+            ->mapWithKeys(static fn (DbCostRemark $remark): array => [$remark->entity_activity_key => $remark->remark])->all();
+        $dashboardExcelPeriod = $sync['dashboard_excel_period'] ?? null;
+        $activityRemarksByPeriod = $sync['dashboard_excel_remarks_by_period'] ?? [];
+        $activityRemarks = $activityRemarksByPeriod[$period] ?? ($dashboardExcelPeriod === $period ? ($sync['dashboard_excel_remarks'] ?? []) : []);
         $yearStartLive = substr($period, 0, 4).'-10';
         $configuredPeriods = array_filter((array) ($sync['db_cost_periods'] ?? []), static fn (string $month): bool => $month >= $yearStartLive && $month <= $period);
         $storedPeriods = DbCostSummary::query()->whereBetween('period', [$yearStartLive, $period])->distinct()->orderBy('period')->pluck('period')->all();
@@ -466,16 +447,12 @@ class DashboardController extends Controller
                     unset($group);
                 }
             }
-            $remarks = DbCostRemark::query()->where('period', $period)->get()->keyBy('entity_activity_key');
-            $remarkValues = [];
             $rows = [];
             foreach ($groups as $key => $group) {
                 $amount = $mode === 'ytd'
                     ? array_sum(array_map('floatval', $group['months']))
                     : (float) ($group['months'][$period] ?? 0);
                 $id = json_encode(['entity', $group['entity'], $group['activity']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                $remark = $remarks->get($id)?->remark;
-                if ($remark !== null) $remarkValues[$id] = $remark;
                 $sourceAmount = $mode === 'ytd' ? array_sum(array_map('floatval', $group['sourceMonths'])) : (float) ($group['sourceMonths'][$period] ?? 0);
                 $glAmount = $mode === 'ytd' ? array_sum(array_map('floatval', $group['glMonths'])) : (float) ($group['glMonths'][$period] ?? 0);
                 $rows[] = ['id'=>$id,'entity'=>$group['entity'],'activity'=>$group['activity'],'component'=>1,'amount'=>$amount,'months'=>$group['months'],'sourceAmount'=>$sourceAmount,'sourceMonths'=>$group['sourceMonths'],'glAmount'=>$glAmount,'glMonths'=>$group['glMonths']];
@@ -496,20 +473,22 @@ class DashboardController extends Controller
             $rowPeriodsWithGl = array_values($glPeriods);
             return response()->json(['success'=>true,'data'=>[
                 'period'=>$period,'mode'=>$mode,'dataSource'=>'Google Sheets DB sync','rows'=>$rows,'entityVolumes'=>array_values($volumeGroups),
-                'overheadAllocations'=>$overheadAllocations,'remarks'=>$remarkValues,'glOverheadPeriods'=>$rowPeriodsWithGl,'syncedPeriods'=>$syncedPeriods,
+                'overheadAllocations'=>$overheadAllocations,'remarks'=>$remarkValues,'activityRemarks'=>$activityRemarks,
+                'dashboardExcelPeriod'=>$dashboardExcelPeriod,'glOverheadPeriods'=>$rowPeriodsWithGl,'syncedPeriods'=>$syncedPeriods,
             ]]);
         }
 
         if ($period >= '2026-10') {
             return response()->json(['success'=>true,'data'=>[
                 'period'=>$period,'mode'=>$mode,'dataSource'=>'live-data-not-synced','rows'=>[],
-                'overheadAllocations'=>[],'remarks'=>[],'glOverheadPeriods'=>[],'syncedPeriods'=>$syncedPeriods,
+                'overheadAllocations'=>[],'remarks'=>$remarkValues,'activityRemarks'=>$activityRemarks,
+                'dashboardExcelPeriod'=>$dashboardExcelPeriod,'glOverheadPeriods'=>[],'syncedPeriods'=>$syncedPeriods,
             ]]);
         }
 
         $path = base_path("../baseline/reference_dump/db-cost-summary_{$period}_{$mode}.json");
         if (!is_file($path)) {
-            return response()->json(['success' => true, 'data' => ['period' => $period, 'mode' => $mode, 'dataSource' => 'baseline', 'rows' => [], 'remarks' => []]]);
+            return response()->json(['success' => true, 'data' => ['period' => $period, 'mode' => $mode, 'dataSource' => 'baseline', 'rows' => [], 'remarks' => $remarkValues, 'activityRemarks' => []]]);
         }
 
         $payload = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR)['data'] ?? [];
@@ -545,7 +524,8 @@ class DashboardController extends Controller
             'dataSource' => 'db-cost-summary baseline',
             'rows' => $rows,
             'entityVolumes' => array_values($volumeGroups),
-            'remarks' => $payload['remarks'] ?? [],
+            'remarks' => array_merge($payload['remarks'] ?? [], $remarkValues),
+            'activityRemarks' => [],
             'glOverheadPeriods' => $payload['glOverheadPeriods'] ?? [],
         ]]);
     }
@@ -555,8 +535,12 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'id' => ['required', 'string', 'max:500'],
             'period' => ['required', 'date_format:Y-m'],
-            'remark' => ['required', 'string', 'max:2000'],
+            'remark' => ['nullable', 'string', 'max:2000'],
         ]);
+        if (trim((string) ($validated['remark'] ?? '')) === '') {
+            DbCostRemark::query()->where('period', $validated['period'])->where('entity_activity_key', $validated['id'])->delete();
+            return response()->json(['success' => true, 'data' => $validated]);
+        }
         DbCostRemark::updateOrCreate(
             ['period'=>$validated['period'], 'entity_activity_key'=>$validated['id']],
             ['remark'=>$validated['remark']]

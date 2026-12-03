@@ -96,7 +96,7 @@ export function mountProductionMap(panel, options) {
         const percent = Number(previous) ? ` <span class="production-delta-percent ${state}">(${(Math.abs(change / Number(previous)) * 100).toFixed(1)}%)</span>` : '';
         const number = Number(Math.abs(change)).toLocaleString('en-US', { maximumFractionDigits: 2 });
         const value = unit === 'MT' ? `${options.qty(Math.abs(change))} MT` : unit === 'USD/MT' ? `USD ${number} / MT` : number;
-        return `<span class="production-period-delta ${state}" title="${label}: ${current} vs ${previous}">${label}: ${Math.abs(change) < 0.005 ? `— Unchanged vs ${options.periodComparison?.label || ''}` : `${change > 0 ? '▲' : '▼'} ${value}${percent} vs ${options.periodComparison?.label || ''}`}</span>`;
+        return `<span class="production-period-delta ${state}" title="${label}: ${current}; previous period: ${previous}">${label}: ${Math.abs(change) < 0.005 ? '— No change' : `${change > 0 ? '▲' : '▼'} ${value}${percent}`}</span>`;
     };
     locations.querySelectorAll('[data-overview-card]').forEach(item => {
         item.querySelector('.overview-scene')?.remove();
@@ -133,7 +133,7 @@ export function mountProductionMap(panel, options) {
             const delta = document.createElement('span');
             const state = change === 0 ? 'is-neutral' : change > 0 ? 'is-bad' : 'is-good';
             delta.className = `production-period-delta ${state}`;
-            if (Math.abs(change) < 0.005) delta.textContent = `— Unchanged vs ${comparison.label}`;
+            if (Math.abs(change) < 0.005) delta.textContent = '— No change';
             else {
                 delta.append(document.createTextNode(`${change > 0 ? '▲' : '▼'} USD ${options.flowRate(Math.abs(change))}`));
                 if (previous) {
@@ -142,7 +142,6 @@ export function mountProductionMap(panel, options) {
                     percent.textContent = ` (${(Math.abs(change / previous) * 100).toFixed(1)}%)`;
                     delta.append(percent);
                 }
-                delta.append(document.createTextNode(` vs ${comparison.label}`));
             }
             delta.title = `Cost per MT: USD ${options.flowRate(current)}; previous period: USD ${options.flowRate(previous)} / MT`;
             values.append(delta);

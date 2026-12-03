@@ -71,6 +71,7 @@ class FinancialStatementService
         $byMonth = array_fill_keys($futurePeriods, ['pl'=>[],'bs'=>[],'accounts'=>[],'rows'=>0,'adjustmentRows'=>0,'ledgerSum'=>0.0]);
         $accounts = [];
         foreach ($baseline['accounts'] as $account) $accounts[(string) $account['code']] = $account;
+        $unmappedAccounts = [];
 
         // Reclassify the September YTD baseline per the account-level reference.
         // Historical monthly columns intentionally keep their original classification.
@@ -129,7 +130,7 @@ class FinancialStatementService
             if ($bsId !== null) {
                 $this->add($byMonth[$month]['bs'], $bsId, $amount * ($this->isCreditRow($bsId) ? -1 : 1));
             } elseif (abs($amount) > 0.000001) {
-                $this->addUnmapped($unmappedAccounts ??= [], $code, $month, (string) ($entry->account_name ?? ''), $amount, 'Balance Sheet');
+                $this->addUnmapped($unmappedAccounts, $code, $month, (string) ($entry->account_name ?? ''), $amount, 'Balance Sheet');
             }
 
             $plId = $this->mappedProfitLossId($mapping, $profitLoss)
@@ -137,7 +138,7 @@ class FinancialStatementService
             if ($plId !== null) {
                 $this->add($byMonth[$month]['pl'], $plId, -$amount);
             } elseif (preg_match('/^[3-9]/', $code) && abs($amount) > 0.000001) {
-                $this->addUnmapped($unmappedAccounts ??= [], $code, $month, (string) ($entry->account_name ?? ''), $amount, 'P&L');
+                $this->addUnmapped($unmappedAccounts, $code, $month, (string) ($entry->account_name ?? ''), $amount, 'P&L');
             }
         }
         foreach ($costs->financialAdjustmentRows($futurePeriods) as $entry) {
@@ -163,7 +164,6 @@ class FinancialStatementService
                 ?? $this->profitLossLine($code, (string) ($entry['costing_to'] ?? ''));
             if ($plId !== null) $this->add($byMonth[$month]['pl'], $plId, -$amount);
         }
-        $unmappedAccounts ??= [];
         foreach ($byMonth as &$monthData) {
             $this->applySums($monthData['pl'], self::PL_SUMS);
             $this->applySums($monthData['bs'], self::BS_SUMS);
