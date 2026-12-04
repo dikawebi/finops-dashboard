@@ -57,8 +57,8 @@ class RunD365Sync implements ShouldQueue
                 } elseif ($this->trigger !== 'auto' && $period !== null) {
                     try {
                         $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
-                        $writebackStatus = 'success';
-                        $writebackMessage = sprintf('%d cells updated across %d tabs.', $writeback['updatedCells'], count($writeback['sheets']));
+                        $writebackStatus = empty($writeback['skippedAccounts']) ? 'success' : 'partial';
+                        $writebackMessage = $writeback['message'];
                         $message .= ' OVH '.$period.' updated: '.$writebackMessage;
                     } catch (\Throwable $exception) {
                         $writebackStatus = 'failed';
@@ -139,8 +139,8 @@ class RunD365Sync implements ShouldQueue
                 } else {
                     try {
                         $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
-                        $writebackStatus = 'success';
-                        $writebackMessage = sprintf('%d cells updated across %d tabs.', $writeback['updatedCells'], count($writeback['sheets']));
+                        $writebackStatus = empty($writeback['skippedAccounts']) ? 'success' : 'partial';
+                        $writebackMessage = $writeback['message'];
                     } catch (\Throwable $exception) {
                         $writebackStatus = 'failed';
                         $writebackMessage = $exception->getMessage();
@@ -163,7 +163,7 @@ class RunD365Sync implements ShouldQueue
             }
 
             $failed = DB::table('d365_sync_logs')->where('batch_id', $batchId)->whereIn('status', ['failed', 'partial'])->count();
-            $status = $sync->stopRequested() ? 'stopped' : (($failed || $writebackStatus === 'failed') ? 'partial' : 'success');
+            $status = $sync->stopRequested() ? 'stopped' : (($failed || in_array($writebackStatus, ['failed', 'partial'], true)) ? 'partial' : 'success');
             DB::table('d365_sync_batches')->where('id', $batchId)->update(['status' => $status, 'writeback_status' => $writebackStatus, 'writeback_message' => $writebackMessage, 'finished_at' => now(), 'updated_at' => now()]);
         } catch (\Throwable $exception) {
             $stopped = $sync->stopRequested();

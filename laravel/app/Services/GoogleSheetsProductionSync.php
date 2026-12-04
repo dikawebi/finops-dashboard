@@ -1087,7 +1087,11 @@ class GoogleSheetsProductionSync
         $matrix = app(CostMatrixService::class)->build($period, 'mtd', true, 'external');
         $amounts = [];
         foreach ($fields as $sheet => $field) foreach ($matrix['rows'] as $row) {
-            if (!($row['isParent'] ?? false)) $amounts[$sheet][trim((string) $row['code'])] = (float) ($row[$field] ?? 0);
+            if (!($row['isParent'] ?? false)) {
+                $amount = (float) ($row[$field] ?? 0);
+                if ($sheet === 'OVH JKT PC') $amount += (float) ($row['financeCost'] ?? 0);
+                $amounts[$sheet][trim((string) $row['code'])] = $amount;
+            }
         }
 
         $credentials = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
@@ -1096,6 +1100,7 @@ class GoogleSheetsProductionSync
         $month = (int) substr($period, 5, 2);
         $updates = [];
         $sheetCounts = [];
+        $skippedAccounts = [];
 
         foreach ($fields as $sheet => $_field) {
             $escapedSheet = str_replace("'", "''", $sheet);
@@ -1130,14 +1135,17 @@ class GoogleSheetsProductionSync
             }
 
             $missing = array_keys(array_filter($amounts[$sheet], static fn (float $amount, string $code): bool => abs($amount) > 0.000001 && !isset($found[$code]), ARRAY_FILTER_USE_BOTH));
-            if ($missing) throw new RuntimeException("AccountCode dengan nilai Direct Expense belum ada di {$sheet}: ".implode(', ', array_slice($missing, 0, 12)).'. Tidak ada data yang ditulis.');
+            if ($missing && $sheet === 'OVH JKT PC') $skippedAccounts[$sheet] = $missing;
+            elseif ($missing) throw new RuntimeException("AccountCode dengan nilai Direct Expense belum ada di {$sheet}: ".implode(', ', array_slice($missing, 0, 12)).'. Tidak ada data yang ditulis.');
         }
 
         if (!$updates) throw new RuntimeException('Tidak ada cell AccountCode yang cocok untuk diperbarui.');
         $writeUrl = 'https://sheets.googleapis.com/v4/spreadsheets/'.rawurlencode((string) $config['spreadsheet_id']).'/values:batchUpdate';
         $write = Http::withToken($token)->timeout(90)->post($writeUrl, ['valueInputOption'=>'RAW','data'=>$updates]);
         if ($write->failed()) throw new RuntimeException('Penulisan nilai Direct Expense ke Google Sheets gagal: HTTP '.$write->status().' '.$write->json('error.message', ''));
-        return ['period'=>$period,'updatedCells'=>(int) $write->json('totalUpdatedCells', count($updates)),'sheets'=>$sheetCounts];
+        $message = sprintf('%d cells updated across %d tabs.', (int) $write->json('totalUpdatedCells', count($updates)), count($sheetCounts));
+        foreach ($skippedAccounts as $sheet => $codes) $message .= ' Skipped missing AccountCode on '.$sheet.': '.implode(', ', $codes).'.';
+        return ['period'=>$period,'updatedCells'=>(int) $write->json('totalUpdatedCells', count($updates)),'sheets'=>$sheetCounts,'skippedAccounts'=>$skippedAccounts,'message'=>$message];
     }
 
     private function normalizeAccountCode(mixed $value): string

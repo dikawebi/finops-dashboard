@@ -36,15 +36,16 @@ class RefreshOvhFromReportCost implements ShouldQueue
 
         try {
             $result = $sheets->syncReportCostToOvh($this->period);
-            $message = sprintf('%d cells updated across %d tabs.', $result['updatedCells'], count($result['sheets']));
+            $message = $result['message'];
+            $status = empty($result['skippedAccounts']) ? 'success' : 'partial';
 
             DB::table('d365_sync_logs')->where('id', $this->logId)->update([
-                'status' => 'success', 'fetched' => $result['updatedCells'],
+                'status' => $status, 'fetched' => $result['updatedCells'],
                 'updated' => $result['updatedCells'], 'progress_percent' => 100,
                 'message' => $message, 'updated_at' => now(),
             ]);
             DB::table('d365_sync_batches')->where('id', $this->batchId)->update([
-                'status' => 'success', 'writeback_status' => 'success',
+                'status' => $status, 'writeback_status' => $status,
                 'writeback_message' => $message, 'finished_at' => now(), 'updated_at' => now(),
             ]);
         } catch (Throwable $exception) {
