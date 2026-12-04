@@ -82,6 +82,7 @@ class RunD365Sync implements ShouldQueue
                     'updated_at' => now(),
                 ]);
 
+                $sourceStatuses = [];
                 try {
                     $sheetsResult = app(GoogleSheetsProductionSync::class)->sync($period, fn (): bool => $sync->stopRequested());
                     $sourceStatuses = $sheetsResult['source_statuses'] ?? [];
@@ -133,14 +134,16 @@ class RunD365Sync implements ShouldQueue
                 } elseif (!$glImported || ($glResult['status'] ?? null) !== 'success') {
                     $writebackStatus = 'skipped';
                     $writebackMessage = 'Skipped because D365 GL sync or import did not succeed.';
-                } elseif ($sheetsStatus !== 'success') {
+                } elseif (($sourceStatuses['DB']['status'] ?? null) !== 'success') {
                     $writebackStatus = 'skipped';
-                    $writebackMessage = "Skipped because Google Sheets production sync was {$sheetsStatus}; OVH was not overwritten.";
+                    $dbStatus = $sourceStatuses['DB']['status'] ?? 'unavailable';
+                    $writebackMessage = "Skipped because Google Sheets DB sync was {$dbStatus}; OVH was not overwritten.";
                 } else {
                     try {
                         $writeback = app(GoogleSheetsProductionSync::class)->syncReportCostToOvh($period);
                         $writebackStatus = empty($writeback['skippedAccounts']) ? 'success' : 'partial';
                         $writebackMessage = $writeback['message'];
+                        if ($sheetsStatus !== 'success') $writebackMessage .= ' Proceeded because D365 GL and the required Google Sheets DB source succeeded; other source statuses are recorded in the sync log.';
                     } catch (\Throwable $exception) {
                         $writebackStatus = 'failed';
                         $writebackMessage = $exception->getMessage();
@@ -149,8 +152,8 @@ class RunD365Sync implements ShouldQueue
 
                 DB::table('d365_sync_logs')->where('id', $ovhLogId)->update([
                     'status' => $writebackStatus,
-                    'fetched' => $writebackStatus === 'success' ? (int) ($writeback['updatedCells'] ?? 0) : 0,
-                    'updated' => $writebackStatus === 'success' ? (int) ($writeback['updatedCells'] ?? 0) : 0,
+                    'fetched' => in_array($writebackStatus, ['success', 'partial'], true) ? (int) ($writeback['updatedCells'] ?? 0) : 0,
+                    'updated' => in_array($writebackStatus, ['success', 'partial'], true) ? (int) ($writeback['updatedCells'] ?? 0) : 0,
                     'progress_percent' => 100,
                     'message' => $writebackMessage,
                     'updated_at' => now(),
