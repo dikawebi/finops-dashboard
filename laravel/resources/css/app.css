@@ -312,3 +312,21 @@ body{min-height:100vh}.app-shell{display:flex;min-height:100vh;background:var(--
 .accrual-coa-picker{position:relative}.accrual-coa-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:500;text-align:left;cursor:pointer}.accrual-coa-trigger:hover,.accrual-coa-trigger[aria-expanded=true]{border-color:#7da9e6}.accrual-coa-trigger:focus-visible{outline:2px solid #80aef1;outline-offset:2px}.accrual-coa-trigger[aria-invalid=true]{border-color:#c62828}.accrual-coa-trigger:disabled{background:#f3f6fa;color:#8794a7;cursor:not-allowed}.accrual-coa-menu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;display:grid;gap:7px;padding:8px;border:1px solid var(--line);border-radius:7px;background:#fff;box-shadow:0 8px 22px #20324d24}.accrual-coa-menu[hidden]{display:none}.accrual-coa-menu input{min-height:34px;padding:7px 9px}.accrual-coa-menu select{width:100%;min-height:180px;max-height:240px;overflow:auto;padding:3px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);font:inherit;font-size:11px}.accrual-coa-menu select option{padding:6px}.accrual-coa-menu small{color:var(--muted);font-size:10px;font-weight:500}
 .monthly-cogp-comparison th:not(:first-child),.monthly-cogp-comparison td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.monthly-cogp-comparison th:first-child,.monthly-cogp-comparison td:first-child{text-align:left}.counterpart-remark-editor{display:flex;align-items:center;gap:6px;min-width:250px}.counterpart-remark-editor input{width:100%;min-width:150px;min-height:32px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;color:var(--ink);background:#fff}.counterpart-remark-editor input:focus{outline:2px solid #bfdbfe;border-color:#2563eb}.counterpart-remark-editor .btn{flex:none;padding:6px 9px}
 .counterpart-remark-editor input.is-filled{background:#fffbea}
+@media(max-width:640px){
+    .app-main>.filterbar{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:9px 10px;padding:10px 12px;overflow:visible}
+    .app-main>.filterbar>.sidebar-toggle{grid-column:1;grid-row:1;align-self:start;width:40px;height:40px}
+    .app-main>.filterbar>.period-control-group{grid-column:2;grid-row:1;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 8px;min-width:0;flex:none;align-items:center}
+    .app-main>.filterbar>.period-control-group>.filterbar-label{grid-column:1;grid-row:1}
+    .app-main>.filterbar>.period-control-group>.period-picker{grid-column:2;grid-row:1;display:flex;width:100%;min-width:0;flex:none}
+    .app-main>.filterbar>.period-control-group .period-step{flex:0 0 34px;height:40px}
+    .app-main>.filterbar>.period-control-group .period-picker input{flex:1;width:1px;min-width:0;height:40px;padding:6px 7px;font-size:13px}
+    .app-main>.filterbar>.period-control-group>.period-current{grid-column:2;grid-row:2;justify-self:start;height:36px;margin:0}
+    .app-main>.filterbar>.report-type-control{grid-column:1/-1;grid-row:2;display:flex;flex:initial;align-items:center;gap:10px}
+    .app-main>.filterbar>.mode-control-group{grid-column:1/-1;grid-row:3;display:flex;flex:initial;align-items:center;gap:10px}
+    .app-main>.filterbar>.report-type-control .mode-toggle,.app-main>.filterbar>.mode-control-group .mode-toggle{flex:1}
+    .app-main>.filterbar>.report-type-control .mode-toggle button,.app-main>.filterbar>.mode-control-group .mode-toggle button{min-height:42px;flex:1}
+    .app-main>.filterbar>#viewText{grid-column:1/-1;grid-row:4;justify-self:start;margin:0}
+    .app-main>.filterbar>.language-switch{grid-column:1;grid-row:5;margin:0;min-height:40px}
+    .app-main>.filterbar>.account-menu{grid-column:2;grid-row:5;justify-self:end;max-width:100%;margin:0}
+    .app-main>.filterbar>.account-menu .account-menu-trigger{min-height:42px}
+}

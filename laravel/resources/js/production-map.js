@@ -190,6 +190,10 @@ export function mountProductionMap(panel, options) {
     }
     map.append(routes);
     map.insertAdjacentHTML('beforeend', '<svg class="production-shipping" viewBox="0 0 1672 941" aria-label="Separate river routes: barge from BP Port to ISP and ship from BP Port to Mother Vessel"><defs><marker id="production-ship-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e7ff"/></marker><marker id="production-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker></defs><path d="M1005 675 L1530 370" fill="none" stroke="#75e7ff" stroke-width="4" stroke-dasharray="12 9" marker-end="url(#production-ship-arrow)"/><text x="1440" y="430" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → Mother Vessel</text><path d="M970 628 L1365 445" fill="none" stroke="#ffd166" stroke-width="4" stroke-dasharray="9 8" marker-end="url(#production-barge-arrow)"/><text x="1170" y="555" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → ISP · Barge</text></svg>');
+    const shippingLegend = document.createElement('div');
+    shippingLegend.className = 'production-shipping-legend';
+    shippingLegend.innerHTML = '<span><i aria-hidden="true"></i>BP Port → Mother Vessel · Ship</span><span><i class="barge-key" aria-hidden="true"></i>BP Port → ISP · Barge</span>';
+    map.after(shippingLegend);
     attachMapPopover(panel, map, options);
 }
 
@@ -415,6 +419,11 @@ function attachMapPopover(panel, map, options) {
     const close = () => { clearTimeout(timer); if (popup.matches(':popover-open')) popup.hidePopover(); };
     const position = () => {
         if (!active?.isConnected) { close(); return; }
+        if (matchMedia('(max-width: 760px)').matches) {
+            popup.style.left = '12px';
+            popup.style.top = 'auto';
+            return;
+        }
         const anchor = active.querySelector('summary').getBoundingClientRect();
         const box = popup.getBoundingClientRect();
         const left = Math.max(12, Math.min(anchor.left + anchor.width / 2 - box.width / 2, innerWidth - box.width - 12));
