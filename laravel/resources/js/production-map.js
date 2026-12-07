@@ -193,7 +193,16 @@ export function mountProductionMap(panel, options) {
     const shippingLegend = document.createElement('div');
     shippingLegend.className = 'production-shipping-legend';
     shippingLegend.innerHTML = '<span><i aria-hidden="true"></i>BP Port → Mother Vessel · Ship</span><span><i class="barge-key" aria-hidden="true"></i>BP Port → ISP · Barge</span>';
-    map.after(shippingLegend);
+    const placeMobileRoutes = () => {
+        const mobile = matchMedia('(max-width: 760px)').matches;
+        routes.classList.toggle('production-route-strip-mobile', mobile);
+        if (mobile && routes.parentElement === map) map.after(routes);
+        if (!mobile && routes.parentElement !== map) map.append(routes);
+        if (mobile) routes.after(shippingLegend);
+        else map.after(shippingLegend);
+    };
+    placeMobileRoutes();
+    window.addEventListener('resize', placeMobileRoutes, { passive: true });
     attachMapPopover(panel, map, options);
 }
 
@@ -416,13 +425,33 @@ function attachMapPopover(panel, map, options) {
         });
         return {title, rows, note: `DB Google Sheets volume and cost by entity · ${mode.toUpperCase()} · USD/MT = synchronized entity cost ÷ synchronized entity volume.`};
     };
-    const close = () => { clearTimeout(timer); if (popup.matches(':popover-open')) popup.hidePopover(); };
+    const close = () => {
+        clearTimeout(timer);
+        if (popup.classList.contains('is-mobile-open')) {
+            popup.classList.remove('is-mobile-open');
+            popup.hidden = true;
+            popup.scrollTop = 0;
+            listeners?.abort();
+            if (active) { active.open = false; active.querySelector('summary').setAttribute('aria-expanded', 'false'); }
+            active = null; pinned = false;
+            return;
+        }
+        if (popup.matches(':popover-open')) popup.hidePopover();
+    };
     const position = () => {
         if (!active?.isConnected) { close(); return; }
         if (matchMedia('(max-width: 760px)').matches) {
-            popup.style.left = '12px';
-            popup.style.top = 'auto';
+            if (popup.matches(':popover-open')) popup.hidePopover();
+            popup.hidden = false;
+            popup.classList.add('is-mobile-open');
+            popup.style.left = '';
+            popup.style.top = '';
             return;
+        }
+        if (popup.classList.contains('is-mobile-open')) {
+            popup.classList.remove('is-mobile-open');
+            popup.hidden = false;
+            if (!popup.matches(':popover-open')) popup.showPopover();
         }
         const anchor = active.querySelector('summary').getBoundingClientRect();
         const box = popup.getBoundingClientRect();
@@ -439,6 +468,10 @@ function attachMapPopover(panel, map, options) {
         active = item; pinned = pin; item.open = true;
         const summary = item.querySelector('summary');
         summary.setAttribute('aria-expanded', 'true');
+        popup.hidden = false;
+        popup.scrollTop = 0;
+        if (matchMedia('(max-width: 760px)').matches) popup.classList.add('is-mobile-open');
+        else popup.classList.remove('is-mobile-open');
         popup.replaceChildren();
         const heading = document.createElement('strong');
         heading.textContent = `${summary.querySelector('span')?.textContent || 'Production'} — Details`;
@@ -494,7 +527,7 @@ function attachMapPopover(panel, map, options) {
             });
             const note = document.createElement('small'); note.textContent = result.note; content.append(note); position();
         }).catch(() => { if (active === item && revision === currentRevision) content.textContent = 'DB data unavailable. Please sync production data.'; });
-        if (!popup.matches(':popover-open')) popup.showPopover();
+        if (!matchMedia('(max-width: 760px)').matches && !popup.matches(':popover-open')) popup.showPopover();
         position();
         listeners?.abort(); listeners = new AbortController();
         window.addEventListener('resize', position, { signal: listeners.signal });
@@ -505,6 +538,7 @@ function attachMapPopover(panel, map, options) {
     popup.addEventListener('pointerleave', deferClose);
     popup.addEventListener('toggle', event => {
         if (event.newState === 'closed') {
+            if (popup.classList.contains('is-mobile-open')) return;
             listeners?.abort(); clearTimeout(timer);
             if (active) { active.open = false; active.querySelector('summary').setAttribute('aria-expanded', 'false'); }
             active = null; pinned = false;

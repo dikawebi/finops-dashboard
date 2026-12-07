@@ -100,6 +100,22 @@
 @media(max-width:900px){.production-geography .production-route-strip{position:relative;inset:auto;display:grid;grid-template-columns:1fr;gap:5px;padding:12px;background:#edf3f6}.production-geography .overview-route{position:static;width:auto;transform:none;background:transparent;box-shadow:none}.production-geography .overview-route summary>span{color:#284357}.production-geography .overview-route summary>div{background:#fff;border-radius:999px}.production-geography .overview-route summary strong{color:#193b61}.production-geography .overview-route summary b{color:#60798a}}
 @media(max-width:900px){.production-geography .overview-flow-cards{position:relative;inset:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;background:#202b32}.production-geography .overview-detail-card[data-overview-card]{position:static;transform:none;width:auto;min-width:0}.production-geography .overview-detail-card summary{height:100%;min-height:90px}.production-geography .production-route-strip{grid-template-columns:1fr;gap:5px}.production-geography .production-map-heading{font-size:1rem}.production-geography .production-map-heading small{max-width:230px;font-size:.65rem}.production-geography .overview-detail-card summary small{font-size:.72rem}.production-geography .overview-stage-qty{font-size:1rem}}
 @media(max-width:760px){
+    .overview-flow-panel .production-route-strip-mobile{position:relative;inset:auto;display:grid;grid-template-columns:1fr;gap:8px;padding:9px 0 0;background:transparent;pointer-events:auto}
+    .overview-flow-panel .production-route-strip-mobile .overview-route{position:relative;left:auto;top:auto;width:auto;min-width:0;margin:0;transform:none;border:1px solid #d8e2eb;border-radius:8px;background:#f7f9fc;box-shadow:none;overflow:hidden}
+    .overview-flow-panel .production-route-strip-mobile .overview-route summary{display:grid;gap:4px;padding:9px 11px;text-align:left}
+    .overview-flow-panel .production-route-strip-mobile .overview-route summary>span{color:#284357;font-size:11px;font-weight:650}
+    .overview-flow-panel .production-route-strip-mobile .overview-route summary>div{justify-content:flex-start;gap:5px;padding:0;background:transparent;border-radius:0}
+    .overview-flow-panel .production-route-strip-mobile .overview-route summary strong{color:#193b61;font-size:12px}
+    .overview-flow-panel .production-route-strip-mobile .overview-route summary b{color:#60798a;font-size:11px}
+    .overview-flow-panel .production-route-strip-mobile .overview-route>p{display:none}
+    .overview-flow-panel .production-route-strip-mobile .production-route-comparisons{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px;color:#60798a;font-size:10px}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes{position:relative;left:auto;top:auto;transform:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;width:auto;border:1px solid #d8e2eb;border-radius:8px;background:#f7f9fc;box-shadow:none;overflow:hidden}
+    .overview-flow-panel .production-route-strip-mobile .production-port-heading{grid-column:1/-1;padding:7px 10px;border-bottom:1px solid #d8e2eb;color:#536b82;font-size:10px;text-align:left}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes .overview-route{border:0;border-radius:0;background:transparent}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes .overview-route+.overview-route{border-top:0;border-left:1px solid #d8e2eb}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes .overview-route summary{height:100%;padding:9px 8px}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes .overview-route summary>span{font-size:10px}
+    .overview-flow-panel .production-route-strip-mobile .production-port-routes .overview-route summary>div{display:grid;justify-content:start;white-space:normal}
     .production-geography .overview-flow-cards{position:absolute;inset:0;display:block;padding:0;background:transparent;pointer-events:none}
     .production-geography .overview-detail-card[data-overview-card]{position:absolute;z-index:3;left:var(--mobile-map-x);top:var(--mobile-map-y);transform:translate(-50%,-50%);width:max-content;max-width:calc(100% - 12px);min-width:0;pointer-events:auto}
     .production-geography .overview-detail-card[data-overview-card] summary,
@@ -107,36 +123,37 @@
     .production-geography [data-overview-card="Washing Plant"] summary,
     .production-geography [data-overview-card="BP Port"] summary,
     .production-geography [data-overview-card="ISP"] summary{display:block;width:auto;height:auto;min-height:0;padding:5px 8px;border:1px solid #ffffff85;border-radius:6px;background:#15222cf2;color:#fff;box-shadow:0 2px 7px #0006;text-align:center}
-    .production-geography .overview-detail-card summary>span{display:block;white-space:nowrap;font-size:10px;line-height:1.25;font-weight:700}
+    .production-geography .overview-detail-card summary>span{display:block;white-space:nowrap;font-size:11px;line-height:1.25;font-weight:700}
     .production-geography .overview-detail-card .overview-scene,
     .production-geography .overview-detail-card .overview-card-values,
     .production-geography .overview-detail-card summary small{display:none!important}
     .production-geography [data-overview-card="Coal Mining"]{width:max-content}
     .production-geography [data-overview-card="Coal Mining"] summary{padding:5px 8px}
-    .production-geography [data-overview-card="Coal Mining"]{--mobile-map-x:15%;--mobile-map-y:55%}
-    .production-geography [data-overview-card="Stockpile BUA"]{--mobile-map-x:25%;--mobile-map-y:29%}
-    .production-geography [data-overview-card="Washing Plant"]{--mobile-map-x:50%;--mobile-map-y:16%}
-    .production-geography [data-overview-card="BP Port"]{--mobile-map-x:57%;--mobile-map-y:52%}
-    .production-geography [data-overview-card="ISP"]{--mobile-map-x:77%;--mobile-map-y:36%}
-    .production-geography [data-overview-card="Mother Vessel"]{--mobile-map-x:97%;--mobile-map-y:16%;transform:translate(-100%,-50%)}
-    .production-geography .production-map-heading{left:3%;top:3%;font-size:12px}
-    .production-geography .production-map-heading small{max-width:200px;font-size:9px}
+    .production-geography [data-overview-card="Coal Mining"]{--mobile-map-x:15%;--mobile-map-y:68%}
+    .production-geography [data-overview-card="Stockpile BUA"]{--mobile-map-x:25%;--mobile-map-y:42%}
+    .production-geography [data-overview-card="Washing Plant"]{--mobile-map-x:43%;--mobile-map-y:20%}
+    .production-geography [data-overview-card="BP Port"]{--mobile-map-x:47%;--mobile-map-y:69%}
+    .production-geography [data-overview-card="ISP"]{--mobile-map-x:78%;--mobile-map-y:40%}
+    .production-geography .overview-detail-card[data-overview-card="Mother Vessel"]{--mobile-map-x:97%;--mobile-map-y:69%;transform:translate(-100%,-50%)}
+    .production-geography .production-map-heading{left:10px;top:7px;max-width:calc(100% - 20px);font-size:9px}
+    .production-geography .production-map-heading small{display:none}
     .production-geography .production-shipping text{display:none}
     .production-shipping-legend{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:9px 10px;border-top:1px solid #ffffff20;background:#202b32;color:#dbe6ed;font-size:10px;line-height:1.35}
     .production-shipping-legend span{display:flex;align-items:flex-start;gap:6px}
     .production-shipping-legend i{flex:0 0 16px;height:0;margin-top:6px;border-top:3px dashed #75e7ff}
     .production-shipping-legend .barge-key{border-color:#ffd166}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover{position:fixed;left:12px!important;right:12px;top:auto!important;bottom:max(12px,env(safe-area-inset-bottom));width:auto;min-width:0;max-width:none;max-height:min(58dvh,480px);padding:16px 18px;border:1px solid #688395;background:#172a35;color:#f2f6f8;box-shadow:0 12px 38px #07141dc9}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover>strong{color:#fff}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover .overview-detail-line{border-color:#ffffff24;color:#e3ebf0}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover .overview-detail-line strong{color:#fff}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover .production-detail-section-title{color:#f4cb80}
-    .overview-flow-panel .overview-flow-detail.production-detail-popover small{color:#c0ced6}
-    .overview-flow-panel .production-detail-table th{background:#263e4d;color:#f2f6f8}
-    .overview-flow-panel .production-detail-table td{border-color:#ffffff24;color:#e3ebf0}
-    .production-detail-close{color:#fff}
-    .production-detail-close:hover{background:#ffffff1a}
-    .production-detail-loading{color:#d0dce3}
-    .production-detail-progress{background:#ffffff30}
-    .production-detail-progress i{background:#f4cb80}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open{position:relative;inset:auto;display:block!important;width:auto;min-width:0;max-width:none;max-height:none;overflow:visible;margin:12px 0 0;padding:15px 14px 12px;border:1px solid #d7e2ee;border-left:3px solid #1769e0;border-radius:9px;background:#fff;color:#263a55;box-shadow:0 3px 12px #203b5810}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open>strong{display:block;margin:0 36px 10px 0;padding:0 0 9px;border-bottom:1px solid #e7edf4;color:#1d3555;font-size:14px;line-height:1.35}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open .overview-detail-line{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 0;border-color:#e8edf3;color:#62738a}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open .overview-detail-line strong{color:#1d2b43;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open .production-detail-section-title{margin-top:12px;color:#185b99;font-size:12px}
+    .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open small{display:block;margin-top:10px;color:#71819a;line-height:1.5}
+    .overview-flow-panel .production-detail-table-wrap{max-height:none;overflow-x:auto}
+    .overview-flow-panel .production-detail-table th{background:#eef3f8;color:#35516e}
+    .overview-flow-panel .production-detail-table td{border-color:#e1e8f0;color:#334761}
+    .production-detail-close{top:8px;right:7px;color:#405673}
+    .production-detail-close:hover{background:#eff4f9}
+    .production-detail-loading{color:#60798a}
+    .production-detail-progress{background:#e5edf5}
+    .production-detail-progress i{background:#1769e0}
 }
