@@ -420,6 +420,13 @@
       "referenceSep": -3902860,
       "referenceOct": -3902860
     },
+    "1530006": {
+      "name": "Accrued Interest Loan",
+      "rowId": "advancesCustomer",
+      "sourceLabel": "ADVANCES FROM CUSTOMER",
+      "referenceSep": null,
+      "referenceOct": -293
+    },
     "1540010": {
       "name": "Contra for Liabilities for Good Receipt",
       "rowId": "accruedExpenses",

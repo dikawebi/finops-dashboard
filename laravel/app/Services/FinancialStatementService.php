@@ -56,6 +56,29 @@ class FinancialStatementService
             throw new InvalidArgumentException("Financial Statement is available from {$baseline['year']}-01.");
         }
 
+        $septemberGlCutover = $period >= '2026-09'
+            && DB::table('gl_entries')->where('period', '2026-09')->where('source_type', 'd365')->exists();
+        if ($septemberGlCutover && $baseline['glStartPeriod'] > '2026-09') {
+            $baseline['basePeriod'] = '2026-08';
+            $baseline['glStartPeriod'] = '2026-09';
+            foreach ($baseline['sections']['profitLoss'] as &$line) {
+                if (($line['kind'] ?? '') === 'heading') continue;
+                $line['baselineYTD'] = array_sum(array_map(
+                    'floatval',
+                    array_filter($line['months'] ?? [], static fn ($value, $month): bool => $month <= '2026-08' && $value !== null, ARRAY_FILTER_USE_BOTH)
+                ));
+            }
+            unset($line);
+            foreach ($baseline['sections']['balanceSheet'] as &$line) {
+                if (($line['kind'] ?? '') !== 'heading') $line['baselineYTD'] = (float) ($line['months']['2026-08'] ?? 0);
+            }
+            unset($line);
+            foreach ($baseline['accounts'] as &$account) {
+                $account['baselineClosingUSD'] = (float) ($account['monthlyClosing']['2026-08'] ?? 0);
+            }
+            unset($account);
+        }
+
         $mappings = FinancialAccountMapping::orderBy('account_code')->get()->keyBy('account_code')
             ->map(static fn (FinancialAccountMapping $item): array => [
                 'name'=>$item->account_name,
@@ -79,20 +102,22 @@ class FinancialStatementService
         $plBase = [];
         foreach ($profitLoss as $line) if (($line['kind'] ?? '') !== 'heading') $plBase[$line['id']] = (float) ($line['baselineYTD'] ?? 0);
         $mappedBase = [];
-        foreach ($mappings as $mapping) {
-            $sourceId = $this->lineIdForLabel($profitLoss, (string) ($mapping['sourceLabel'] ?? ''));
-            if ($sourceId !== null) $mappedBase[$sourceId] = 0.0;
-        }
-        foreach ($mappings as $code => $mapping) {
-            $rowId = (string) ($mapping['rowId'] ?? '');
-            if (preg_match('/^[3-9]/', (string) $code) && array_key_exists($rowId, $plBase) && $mapping['referenceSep'] !== null) {
-                $mappedBase[$rowId] = ($mappedBase[$rowId] ?? 0.0) + (float) $mapping['referenceSep'];
+        if (!$septemberGlCutover) {
+            foreach ($mappings as $mapping) {
+                $sourceId = $this->lineIdForLabel($profitLoss, (string) ($mapping['sourceLabel'] ?? ''));
+                if ($sourceId !== null) $mappedBase[$sourceId] = 0.0;
             }
+            foreach ($mappings as $code => $mapping) {
+                $rowId = (string) ($mapping['rowId'] ?? '');
+                if (preg_match('/^[3-9]/', (string) $code) && array_key_exists($rowId, $plBase) && $mapping['referenceSep'] !== null) {
+                    $mappedBase[$rowId] = ($mappedBase[$rowId] ?? 0.0) + (float) $mapping['referenceSep'];
+                }
+            }
+            $plBaseAdjust = [];
+            foreach ($mappedBase as $id => $value) $plBaseAdjust[$id] = $value - ($plBase[$id] ?? 0.0);
+            $this->applySums($plBaseAdjust, self::PL_SUMS);
+            foreach ($plBaseAdjust as $id => $value) $plBase[$id] = ($plBase[$id] ?? 0.0) + $value;
         }
-        $plBaseAdjust = [];
-        foreach ($mappedBase as $id => $value) $plBaseAdjust[$id] = $value - ($plBase[$id] ?? 0.0);
-        $this->applySums($plBaseAdjust, self::PL_SUMS);
-        foreach ($plBaseAdjust as $id => $value) $plBase[$id] = ($plBase[$id] ?? 0.0) + $value;
 
         // Reclassify baseline balance-sheet accounts with the same debit/credit
         // presentation sign rules used for subsequent GL movements.

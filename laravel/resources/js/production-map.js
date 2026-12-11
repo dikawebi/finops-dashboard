@@ -152,7 +152,7 @@ export function mountProductionMap(panel, options) {
         }
     });
     panel.querySelector('.overview-flow-detail').setAttribute('aria-live', 'polite');
-    map.insertAdjacentHTML('afterbegin', '<img class="production-landscape" src="/images/production-flow-map-v8.png" alt="North G pit connects by gravel road to BUA and Washing Plant. A continuous gravel haul road follows the inland route to BP Port. BP Port and ISP connect by barge along the central river; a separate ship route continues to the offshore Mother Vessel. BP Port uses a belt loading conveyor." width="1672" height="941"><div class="production-map-heading">Production flow <small>Illustrative geography · select a location for details</small></div>');
+    map.insertAdjacentHTML('afterbegin', '<img class="production-landscape" src="/images/production-flow-map-v14.png" alt="Forested mainland fills the map. The pit connects to the BUA stockpile and Washing Plant by gravel haul roads. The lower river shows separate barge legs and the direct Mother Vessel route." width="1672" height="941"><div class="production-map-heading">Production flow <small>Illustrative geography · select a location for details</small></div>');
     const routes = document.createElement('div');
     routes.className = 'production-route-strip';
     map.querySelectorAll('.overview-route').forEach(route => routes.append(route));
@@ -189,10 +189,27 @@ export function mountProductionMap(panel, options) {
         }
     }
     map.append(routes);
-    map.insertAdjacentHTML('beforeend', '<svg class="production-shipping" viewBox="0 0 1672 941" aria-label="Separate river routes: barge from BP Port to ISP and ship from BP Port to Mother Vessel"><defs><marker id="production-ship-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e7ff"/></marker><marker id="production-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker></defs><path d="M1005 675 L1530 370" fill="none" stroke="#75e7ff" stroke-width="4" stroke-dasharray="12 9" marker-end="url(#production-ship-arrow)"/><text x="1440" y="430" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → Mother Vessel</text><path d="M970 628 L1365 445" fill="none" stroke="#ffd166" stroke-width="4" stroke-dasharray="9 8" marker-end="url(#production-barge-arrow)"/><text x="1170" y="555" fill="#fff" stroke="#153442" stroke-width="4" paint-order="stroke" font-size="18" text-anchor="middle">BP Port → ISP · Barge</text></svg>');
+    map.insertAdjacentHTML('beforeend', '<svg class="production-shipping" viewBox="0 0 1672 941" aria-label="Three separated river routes: direct ship from BP Port to Mother Vessel, barge from BP Port to ISP, and barge from ISP to Mother Vessel"><defs><marker id="production-ship-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e7ff"/></marker><marker id="production-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker><marker id="production-isp-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff9bd5"/></marker></defs><path d="M430 854 C760 887 1200 862 1570 792" fill="none" stroke="#75e7ff" stroke-width="4" stroke-dasharray="12 9" marker-end="url(#production-ship-arrow)"/><path d="M465 818 C690 842 930 823 1160 790" fill="none" stroke="#ffd166" stroke-width="4" stroke-dasharray="9 8" marker-end="url(#production-barge-arrow)"/><path d="M1205 778 C1325 776 1450 758 1570 735" fill="none" stroke="#ff9bd5" stroke-width="4" stroke-dasharray="8 8" marker-end="url(#production-isp-barge-arrow)"/></svg>');
+    if (options.inventory.shipping) {
+        for (const [id, label, key] of [['transitPort', 'BAT transit', 'bat'], ['transitKunz', 'ISP transit', 'ispTransit'], ['transitDirectPort', 'BP Port transit', 'direct']]) {
+            const balance = options.stages.find(stage => stage.id === id)?.endingQtyMT;
+            const reported = options.inventory.shipping[key];
+            const reconciled = options.inventory.shippingApplied && reported != null && balance != null;
+            const marker = document.createElement('span');
+            marker.className = 'production-transit-marker ' + id + (reconciled ? '' : ' is-pending') + (reconciled && Number(balance) === 0 ? ' empty' : '');
+            marker.setAttribute('aria-label', reconciled
+                ? `${label}: closing transit balance ${options.qty(balance)} MT`
+                : `${label}: closing transit balance is awaiting reconciliation`);
+            marker.title = reconciled
+                ? `${label} · closing balance ${options.qty(balance)} MT`
+                : `${label} · balance belum direkonsiliasi; tidak ditampilkan sebagai stok terverifikasi`;
+            marker.innerHTML = '<span><b>' + label + '</b><small>' + (reconciled ? options.qty(balance) + ' MT' : 'Awaiting reconciliation') + '</small></span>';
+            map.append(marker);
+        }
+    }
     const shippingLegend = document.createElement('div');
     shippingLegend.className = 'production-shipping-legend';
-    shippingLegend.innerHTML = '<span><i aria-hidden="true"></i>BP Port → Mother Vessel · Ship</span><span><i class="barge-key" aria-hidden="true"></i>BP Port → ISP · Barge</span>';
+    shippingLegend.innerHTML = '<span><i aria-hidden="true"></i>BP Port → Mother Vessel · Ship</span><span><i class="barge-key" aria-hidden="true"></i>BP Port → ISP · Barge</span><span><i class="isp-barge-key" aria-hidden="true"></i>ISP → Mother Vessel · Barge</span>';
     const placeMobileRoutes = () => {
         const mobile = matchMedia('(max-width: 760px)').matches;
         routes.classList.toggle('production-route-strip-mobile', mobile);

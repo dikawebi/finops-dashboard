@@ -2,7 +2,7 @@
 .production-geography::before{display:none}
 .production-geography .production-shipping{position:absolute;inset:0;width:100%;height:auto;pointer-events:none;z-index:1}
 .production-detail-popover small{display:block;margin-top:9px;color:#667f96;font-size:11px;line-height:1.5}
-@media(max-width:900px){.production-geography .production-shipping{height:auto;aspect-ratio:1672/941}}
+@media(max-width:900px){.production-geography .production-shipping{height:auto;aspect-ratio:1670/941}}
 .overview-flow-panel .overview-flow-detail.production-detail-popover{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(440px,calc(100vw - 24px));min-width:0;max-height:min(480px,calc(100dvh - 24px));overflow:auto;padding:16px 18px;border:1px solid #b8cede;border-radius:12px;background:#f7fbff;box-shadow:0 12px 40px #132e4a40}
 .overview-flow-panel .overview-flow-detail.production-detail-popover:not(:popover-open){display:none}
 .production-detail-popover::backdrop{background:transparent;pointer-events:none}
@@ -57,14 +57,14 @@
 .production-geography [data-overview-card="Washing Plant"] .production-period-delta,.production-geography [data-overview-card="BP Port"] .production-period-delta,.production-geography [data-overview-card="ISP"] .production-period-delta{max-width:100%;white-space:normal;overflow-wrap:normal;text-wrap:pretty}
 .production-geography .overview-detail-card summary small{display:none}
 .production-geography .overview-scene{display:none}
-.production-geography [data-overview-card="Pit Takalot"]{left:9%;top:13%}
-.production-geography [data-overview-card="Pit North G"]{left:9%;top:39%}
-.production-geography [data-overview-card="Stockpile BUA"]{left:23%;top:24%}
-.production-geography [data-overview-card="Washing Plant"]{left:49%;top:14%}
-.production-geography [data-overview-card="BP Port"]{left:56%;top:43%}
-.production-geography [data-overview-card="ISP"]{left:72%;top:28%}
-.production-geography [data-overview-card="Mother Vessel"]{left:90%;top:20%}
-.production-geography [data-overview-card="Coal Mining"]{left:17%;top:53%}
+.production-geography [data-overview-card="Pit Takalot"]{left:8%;top:34%}
+.production-geography [data-overview-card="Pit North G"]{left:10%;top:53%}
+.production-geography [data-overview-card="Stockpile BUA"]{left:36%;top:18%}
+.production-geography [data-overview-card="Washing Plant"]{left:75%;top:18%}
+.production-geography [data-overview-card="BP Port"]{left:29%;top:67%}
+.production-geography [data-overview-card="ISP"]{left:70%;top:55%}
+.production-geography [data-overview-card="Mother Vessel"]{left:94%;top:61%}
+.production-geography [data-overview-card="Coal Mining"]{left:14%;top:18%}
 .overview-flow-panel .overview-flow-detail{width:fit-content;max-width:100%;min-width:min(420px,100%);margin-top:4px;padding:16px 18px;border:1px solid #dce8f3;border-radius:10px;background:#f7fbff;color:#24435e;box-shadow:0 4px 14px #254b730d}
 .overview-flow-panel .overview-flow-detail>strong{display:block;margin-bottom:8px;font-size:.85rem;color:#1c4e78}
 .overview-flow-panel .overview-flow-detail>div{max-width:640px;font-size:.8rem;line-height:1.6}
@@ -85,17 +85,31 @@
 .production-geography .overview-route summary>div{display:flex;justify-content:center;gap:5px;flex-wrap:wrap;white-space:normal;padding:0;background:transparent}
 .production-geography .overview-route summary strong{font-size:12px;color:#fff}
 .production-geography .overview-route summary b{font-size:10px;color:#f4cb80}
-.production-geography .overview-route.route-bua-wp{left:35%;top:36%}
-.production-geography .overview-route.route-wp-port{left:49%;top:58%}
-.production-geography .overview-route.route-bua-port{left:37%;top:73%}
+.production-geography .overview-route.route-bua-wp{left:56%;top:32%}
+.production-geography .overview-route.route-wp-port{left:49%;top:72%}
+.production-geography .overview-route.route-bua-port{left:37%;top:75%}
 .production-geography .overview-route[open]{background:#233b48}
 .production-geography .overview-route p{display:none}
 .production-geography [data-overview-card][hidden]{display:none!important}
-.production-geography .production-port-routes{position:absolute;left:40%;top:60%;transform:translateX(-50%);width:clamp(166px,17%,220px);border:1px solid #f1a447;border-radius:8px;background:#15222cf2;box-shadow:0 3px 9px #0005;pointer-events:auto;overflow:hidden}
+.production-geography .production-port-routes{position:absolute;left:53%;top:43%;transform:translateX(-50%);width:clamp(166px,17%,220px);border:1px solid #f1a447;border-radius:8px;background:#15222cf2;box-shadow:0 3px 9px #0005;pointer-events:auto;overflow:hidden}
 .production-geography .production-port-heading{display:block;padding:7px 9px;color:#f4cb80;font-size:11px;text-align:center;border-bottom:1px solid #ffffff25}
 .production-geography .production-port-routes .overview-route{position:static;width:auto;transform:none;border:0;border-radius:0;box-shadow:none;background:transparent}
 .production-geography .production-port-routes .overview-route+ .overview-route{border-top:1px solid #ffffff25}
-.production-shipping-legend{display:none}
+.production-transit-marker{position:absolute;z-index:2;top:82%;left:53%;display:block;max-width:132px;padding:5px 8px;border:1px solid #ffffff85;border-radius:7px;background:#15222cf2;color:#fff;box-shadow:0 2px 7px #0006;pointer-events:none;font-size:10px;line-height:1.2;text-align:center}
+.production-transit-marker.transitKunz{top:73%;left:73%}
+.production-transit-marker.transitDirectPort{top:67%;left:86%}
+.production-transit-marker b,.production-transit-marker small{display:block}
+.production-transit-marker b{font-size:9px;white-space:nowrap}
+.production-transit-marker small{margin-top:2px;color:#f4cb80;font-size:8px;white-space:nowrap}
+.production-transit-marker.is-pending small{color:#d9e3ec}
+.production-transit-marker.empty{opacity:.58}
+@media(max-width:900px){.production-transit-marker{top:82%;left:50%;max-width:112px;padding:4px 5px;font-size:8px}.production-transit-marker.transitKunz{top:73%;left:72%}.production-transit-marker.transitDirectPort{top:65%;left:88%}.production-transit-marker b{font-size:8px}.production-transit-marker small{font-size:7px}}
+@media(max-width:520px){.production-transit-marker{max-width:90px;padding:3px 4px}.production-transit-marker.transitKunz{left:80%}.production-transit-marker.transitDirectPort{left:88%}.production-transit-marker small{white-space:normal}}
+.production-shipping-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;border-top:1px solid #ffffff20;background:#202b32;color:#dbe6ed;font-size:11px;line-height:1.35}
+.production-shipping-legend span{display:flex;align-items:center;gap:7px;min-width:0}
+.production-shipping-legend i{flex:0 0 18px;height:0;border-top:3px dashed #75e7ff}
+.production-shipping-legend .barge-key{border-color:#ffd166}
+.production-shipping-legend .isp-barge-key{border-color:#ff9bd5}
 @media(max-width:900px){.production-geography .production-port-routes{position:static;transform:none;width:auto;background:#15222c}.production-geography .production-port-routes .overview-route summary>span{color:#fff}}
 @media(max-width:900px){.production-geography .production-route-strip{position:relative;inset:auto;display:grid;grid-template-columns:1fr;gap:5px;padding:12px;background:#edf3f6}.production-geography .overview-route{position:static;width:auto;transform:none;background:transparent;box-shadow:none}.production-geography .overview-route summary>span{color:#284357}.production-geography .overview-route summary>div{background:#fff;border-radius:999px}.production-geography .overview-route summary strong{color:#193b61}.production-geography .overview-route summary b{color:#60798a}}
 @media(max-width:900px){.production-geography .overview-flow-cards{position:relative;inset:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;background:#202b32}.production-geography .overview-detail-card[data-overview-card]{position:static;transform:none;width:auto;min-width:0}.production-geography .overview-detail-card summary{height:100%;min-height:90px}.production-geography .production-route-strip{grid-template-columns:1fr;gap:5px}.production-geography .production-map-heading{font-size:1rem}.production-geography .production-map-heading small{max-width:230px;font-size:.65rem}.production-geography .overview-detail-card summary small{font-size:.72rem}.production-geography .overview-stage-qty{font-size:1rem}}
@@ -129,19 +143,20 @@
     .production-geography .overview-detail-card summary small{display:none!important}
     .production-geography [data-overview-card="Coal Mining"]{width:max-content}
     .production-geography [data-overview-card="Coal Mining"] summary{padding:5px 8px}
-    .production-geography [data-overview-card="Coal Mining"]{--mobile-map-x:15%;--mobile-map-y:68%}
-    .production-geography [data-overview-card="Stockpile BUA"]{--mobile-map-x:25%;--mobile-map-y:42%}
-    .production-geography [data-overview-card="Washing Plant"]{--mobile-map-x:43%;--mobile-map-y:20%}
-    .production-geography [data-overview-card="BP Port"]{--mobile-map-x:47%;--mobile-map-y:69%}
-    .production-geography [data-overview-card="ISP"]{--mobile-map-x:78%;--mobile-map-y:40%}
-    .production-geography .overview-detail-card[data-overview-card="Mother Vessel"]{--mobile-map-x:97%;--mobile-map-y:69%;transform:translate(-100%,-50%)}
+    .production-geography [data-overview-card="Pit Takalot"]{--mobile-map-x:6%;--mobile-map-y:21%}
+    .production-geography [data-overview-card="Pit North G"]{--mobile-map-x:7%;--mobile-map-y:35%}
+    .production-geography [data-overview-card="Coal Mining"]{--mobile-map-x:17%;--mobile-map-y:49%}
+    .production-geography [data-overview-card="Stockpile BUA"]{--mobile-map-x:36%;--mobile-map-y:37%}
+    .production-geography [data-overview-card="Washing Plant"]{--mobile-map-x:75%;--mobile-map-y:25%}
+    .production-geography [data-overview-card="BP Port"]{--mobile-map-x:35%;--mobile-map-y:78%}
+    .production-geography [data-overview-card="ISP"]{--mobile-map-x:73%;--mobile-map-y:64%}
+    .production-geography .overview-detail-card[data-overview-card="Mother Vessel"]{--mobile-map-x:96%;--mobile-map-y:77%;transform:translate(-100%,-50%)}
+    .production-geography .production-transit-marker{top:89%;left:55%}
+    .production-geography .production-transit-marker.transitKunz{top:68%;left:73%}
     .production-geography .production-map-heading{left:10px;top:7px;max-width:calc(100% - 20px);font-size:9px}
     .production-geography .production-map-heading small{display:none}
     .production-geography .production-shipping text{display:none}
-    .production-shipping-legend{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:9px 10px;border-top:1px solid #ffffff20;background:#202b32;color:#dbe6ed;font-size:10px;line-height:1.35}
-    .production-shipping-legend span{display:flex;align-items:flex-start;gap:6px}
-    .production-shipping-legend i{flex:0 0 16px;height:0;margin-top:6px;border-top:3px dashed #75e7ff}
-    .production-shipping-legend .barge-key{border-color:#ffd166}
+    .production-shipping-legend{grid-template-columns:1fr;gap:6px;padding:9px 10px;font-size:10px}
     .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open{position:relative;inset:auto;display:block!important;width:auto;min-width:0;max-width:none;max-height:none;overflow:visible;margin:12px 0 0;padding:15px 14px 12px;border:1px solid #d7e2ee;border-left:3px solid #1769e0;border-radius:9px;background:#fff;color:#263a55;box-shadow:0 3px 12px #203b5810}
     .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open>strong{display:block;margin:0 36px 10px 0;padding:0 0 9px;border-bottom:1px solid #e7edf4;color:#1d3555;font-size:14px;line-height:1.35}
     .overview-flow-panel .overview-flow-detail.production-detail-popover.is-mobile-open .overview-detail-line{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 0;border-color:#e8edf3;color:#62738a}

@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class InventoryManualInputController extends Controller
 {
-    private const LOCATIONS = ['bua', 'nonWash', 'washed', 'highAsh', 'port', 'transitPort', 'kunz', 'transitKunz', 'transitBuaWp', 'transitBuaPort', 'transitWpPort'];
+    private const LOCATIONS = ['bua', 'nonWash', 'washed', 'highAsh', 'port', 'transitPort', 'kunz', 'transitKunz', 'transitDirectPort', 'transitBuaWp', 'transitBuaPort', 'transitWpPort'];
 
     public function index(Request $request): JsonResponse
     {
@@ -30,6 +30,7 @@ class InventoryManualInputController extends Controller
             'period' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             'input_type' => ['required', Rule::in(['sale', 'adjustment'])],
             'location' => ['required', Rule::in(self::LOCATIONS)],
+            'position' => ['nullable', Rule::in(['before', 'after'])],
             'reference' => ['required', 'string', 'max:100'],
             'qty_mt' => ['required', 'numeric'],
             'adjustment_usd' => ['nullable', 'numeric'],
@@ -39,11 +40,15 @@ class InventoryManualInputController extends Controller
         $payload['reference'] = trim($payload['reference']);
         if ($payload['reference'] === '') return response()->json(['message' => 'Reference is required.'], 422);
         if ($payload['input_type'] === 'sale') {
-            if (!in_array($payload['location'], ['port', 'transitPort', 'kunz', 'transitKunz'], true)) return response()->json(['message' => 'Sales can only be recorded at Port or Kunz.'], 422);
+            if (!in_array($payload['location'], ['port', 'transitPort', 'kunz', 'transitKunz', 'transitDirectPort'], true)) return response()->json(['message' => 'Sales can only be recorded at Port or a shipping transit location.'], 422);
             if ((float) $payload['qty_mt'] <= 0 || !isset($payload['sale_price_usd_per_mt'])) return response()->json(['message' => 'Sales require positive quantity and a sale price.'], 422);
             $payload['adjustment_usd'] = 0;
-        } elseif (abs((float) $payload['qty_mt']) < 0.000001 && abs((float) ($payload['adjustment_usd'] ?? 0)) < 0.000001) {
-            return response()->json(['message' => 'Adjustment must change quantity or inventory value.'], 422);
+            $payload['position'] = null;
+        } else {
+            if (abs((float) $payload['qty_mt']) < 0.000001 && abs((float) ($payload['adjustment_usd'] ?? 0)) < 0.000001) {
+                return response()->json(['message' => 'Adjustment must change quantity or inventory value.'], 422);
+            }
+            $payload['position'] ??= in_array($payload['location'], ['kunz', 'transitPort', 'transitKunz', 'transitBuaWp', 'transitBuaPort', 'transitWpPort'], true) ? 'before' : 'after';
         }
         $duplicate = InventoryManualInput::query()->where('period', $payload['period'])->where('input_type', $payload['input_type'])->where('location', $payload['location'])->where('reference', $payload['reference'])->exists();
         if ($duplicate) return response()->json(['message' => 'This reference already exists for the selected period, type, and location.'], 422);

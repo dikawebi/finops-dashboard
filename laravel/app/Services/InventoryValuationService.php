@@ -12,12 +12,12 @@ class InventoryValuationService
     public function build(string $period, string $mode = 'mtd', string $reportType = 'external'): array
     {
         $reportType = $reportType === 'internal' ? 'internal' : 'external';
+        if ($reportType === 'internal') {
+            $internal = app(InternalWaInventoryService::class)->build($period, $mode);
+            if ($internal['available']) return $internal;
+            if ($period >= '2026-10') throw new \RuntimeException("{$period} Internal Inventory Valuation requires synced Google Sheets WA COGP-COGS data for every month from January. Missing: ".implode(', ', $internal['missingPeriods']).'.');
+        }
         if ($period >= '2026-10' && in_array($mode, ['mtd', 'ytd'], true)) {
-            if ($reportType === 'internal') {
-                $internal = app(InternalWaInventoryService::class)->build($period, $mode);
-                if (!$internal['available']) throw new \RuntimeException("{$period} Internal Inventory Valuation requires synced Google Sheets WA COGP-COGS data for every month from January. Missing: ".implode(', ', $internal['missingPeriods']).'.');
-                return $internal;
-            }
             $dynamic = $this->buildLiveFromSources($period, $mode, $reportType);
             if ($dynamic !== null) return $dynamic;
             throw new \RuntimeException("{$period} inventory overview requires live opening balances, Google Sheets movements, and imported D365 GL data. Baseline data is not used from October 2026 onward.");
@@ -101,6 +101,7 @@ class InventoryValuationService
             'transitBuaWp' => 'In Transit BUA to WP',
             'transitBuaPort' => 'In Transit BUA to Port',
             'transitWpPort' => 'In Transit WP to Port',
+            'transitDirectPort' => 'Coal in Transit from BP Port to Mother Vessel',
         ] as $id => $name) {
             if (!$stages->has($id)) {
                 $prototype = $stages->get('transitPort') ?? $stages->get('port') ?? [];
@@ -120,7 +121,7 @@ class InventoryValuationService
             $amount[$id] = (float) ($prior['endingValueUSD'] ?? 0);
         }
         $transitOpenings = $openingData['liveTransitBalances'] ?? [];
-        foreach (['transitBuaWp','transitBuaPort','transitWpPort'] as $id) {
+        foreach (['transitBuaWp','transitBuaPort','transitWpPort','transitDirectPort'] as $id) {
             $qty[$id] = (float) ($transitOpenings[$id]['qtyMT'] ?? 0);
             $amount[$id] = (float) ($transitOpenings[$id]['valueUSD'] ?? 0);
         }
@@ -142,19 +143,21 @@ class InventoryValuationService
         $manualRows = [];
         $closingAdjustmentLocations = array_fill_keys(['bua','nonWash','washed','port'], true);
         $closingAdjustments = [];
-        $applyManualAdjustment = function (string $id) use (&$qty, &$amount, &$activity, &$manualRows, &$closingAdjustments, $closingAdjustmentLocations, $manualAdjustments): void {
+        $applyManualAdjustment = function (string $id, string $position) use (&$qty, &$amount, &$activity, &$manualRows, &$closingAdjustments, $closingAdjustmentLocations, $manualAdjustments): void {
             foreach ($manualAdjustments->get($id, collect()) as $input) {
+                $inputPosition = $input->position ?: (in_array($id, ['kunz', 'transitPort', 'transitKunz', 'transitBuaWp', 'transitBuaPort', 'transitWpPort'], true) ? 'before' : 'after');
+                if ($inputPosition !== $position) continue;
                 $adjustmentQty = (float) $input->qty_mt;
                 $adjustmentValue = (float) ($input->adjustment_usd ?? 0);
                 $qty[$id] = ($qty[$id] ?? 0.0) + $adjustmentQty;
                 $amount[$id] = ($amount[$id] ?? 0.0) + $adjustmentValue;
                 $activity[$id]['adjust'] += $adjustmentQty;
                 $activity[$id]['adjustValue'] += $adjustmentValue;
-                if (isset($closingAdjustmentLocations[$id])) {
+                if ($position === 'after' && isset($closingAdjustmentLocations[$id])) {
                     $closingAdjustments[$id]['qty'] = ($closingAdjustments[$id]['qty'] ?? 0.0) + $adjustmentQty;
                     $closingAdjustments[$id]['value'] = ($closingAdjustments[$id]['value'] ?? 0.0) + $adjustmentValue;
                 }
-                $manualRows[$id][] = ['label'=>'Manual adjustment · '.$input->reference,'qtyMT'=>$adjustmentQty,'valueUSD'=>$adjustmentValue,'rateUSD'=>abs($adjustmentQty) > 0.000001 ? $adjustmentValue / $adjustmentQty : null,'type'=>'adjustment','source'=>'manual_input'];
+                $manualRows[$id][] = ['label'=>'Manual adjustment · '.$input->reference,'qtyMT'=>$adjustmentQty,'valueUSD'=>$adjustmentValue,'rateUSD'=>abs($adjustmentQty) > 0.000001 ? $adjustmentValue / $adjustmentQty : null,'type'=>'adjustment','source'=>'manual_input','position'=>$position];
             }
         };
 
@@ -192,29 +195,32 @@ class InventoryValuationService
         $qty['bua'] += $mined;
         $amount['bua'] += $costs['bua'];
         $activity['bua']['in'] = $mined; $activity['bua']['receipt'] = $costs['bua'];
+        $applyManualAdjustment('bua', 'before');
         $availableSnapshots['bua'] = ['qty'=>$qty['bua'],'value'=>$amount['bua']];
         $buaRate = $qty['bua'] > 0 ? $amount['bua'] / $qty['bua'] : 0;
         $buaOut = $buaLoadedWp + $buaLoadedPort;
         $activity['bua']['out'] = $buaOut; $activity['bua']['outValue'] = $buaOut * $buaRate;
         $amount['bua'] -= $activity['bua']['outValue'];
         $qty['bua'] -= $buaOut;
-        $applyManualAdjustment('bua');
+        $applyManualAdjustment('bua', 'after');
 
         // Loading and hauling BUA→WP are distinct movements. Keep coal in transit
         // until the synced hauling quantity arrives at Non Wash.
         $qty['transitBuaWp'] += $buaLoadedWp;
         $amount['transitBuaWp'] += $buaLoadedWp * $buaRate;
         $activity['transitBuaWp']['in'] = $buaLoadedWp; $activity['transitBuaWp']['receipt'] = $buaLoadedWp * $buaRate;
-        $applyManualAdjustment('transitBuaWp');
+        $applyManualAdjustment('transitBuaWp', 'before');
         $availableSnapshots['transitBuaWp'] = ['qty'=>$qty['transitBuaWp'],'value'=>$amount['transitBuaWp']];
         $transitBuaWpRate = $qty['transitBuaWp'] > 0 ? $amount['transitBuaWp'] / $qty['transitBuaWp'] : 0;
         $buaWpArrivalValue = $buaArrivedWp * $transitBuaWpRate;
         $qty['transitBuaWp'] -= $buaArrivedWp;
         $amount['transitBuaWp'] -= $buaWpArrivalValue;
         $activity['transitBuaWp']['out'] = $buaArrivedWp; $activity['transitBuaWp']['outValue'] = $buaWpArrivalValue;
+        $applyManualAdjustment('transitBuaWp', 'after');
         $qty['nonWash'] += $buaArrivedWp;
         $amount['nonWash'] += $buaWpArrivalValue + $costs['nonWash'];
         $activity['nonWash']['in'] = $buaArrivedWp; $activity['nonWash']['receipt'] = $buaWpArrivalValue; $activity['nonWash']['cost'] = $costs['nonWash'];
+        $applyManualAdjustment('nonWash', 'before');
         $nonWashAvailable = $qty['nonWash'];
         $nonWashRate = $qty['nonWash'] > 0 ? $amount['nonWash'] / $qty['nonWash'] : 0;
         $availableSnapshots['nonWash'] = ['qty'=>$qty['nonWash'],'value'=>$amount['nonWash']];
@@ -224,65 +230,121 @@ class InventoryValuationService
         $qty['nonWash'] -= $washFeedApplied;
         $amount['nonWash'] -= $feedValue;
         $activity['nonWash']['out'] = $washFeedApplied; $activity['nonWash']['outValue'] = $feedValue;
-        $applyManualAdjustment('nonWash');
+        $applyManualAdjustment('nonWash', 'after');
 
         $qty['washed'] += $feed;
         // Carry the feed value and Washing Plant cost into the Wash moving-average pool.
         $amount['washed'] += $feedValue + $costs['washed'];
         $activity['washed']['in'] = $feed; $activity['washed']['receipt'] = $feedValue; $activity['washed']['cost'] = $costs['washed'];
-        // Match the 3000 yield calculation: reject reduces Wash quantity only;
-        // its cost stays with the clean coal yield and is not transferred to High Ash.
-        $qty['washed'] -= $reject;
-        $activity['washed']['out'] = $reject;
-        $activity['washed']['outValue'] = 0.0;
+        $applyManualAdjustment('washed', 'before');
         $availableSnapshots['washed'] = ['qty'=>$qty['washed'],'value'=>$amount['washed']];
+        $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
+        $rejectValue = $reject * $washedRate;
+        // Match localhost:3000: Reject leaves Wash at its available moving-average
+        // rate and is received into High Ash at the same value.
+        $qty['washed'] -= $reject;
+        $amount['washed'] -= $rejectValue;
+        $activity['washed']['out'] = $reject;
+        $activity['washed']['outValue'] = $rejectValue;
+        $applyManualAdjustment('highAsh', 'before');
+        $qty['highAsh'] += $reject;
+        $amount['highAsh'] += $rejectValue;
+        $activity['highAsh']['in'] += $reject;
+        $activity['highAsh']['receipt'] += $rejectValue;
+        $availableSnapshots['highAsh'] = ['qty'=>$qty['highAsh'],'value'=>$amount['highAsh']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
         $washedOut = $wpLoadedPort;
         $washedValue = $washedOut * $washedRate;
         $qty['washed'] -= $washedOut;
         $amount['washed'] -= $washedValue;
         $activity['washed']['out'] += $washedOut; $activity['washed']['outValue'] += $washedValue;
-        $applyManualAdjustment('washed');
+        $applyManualAdjustment('washed', 'after');
 
         $qty['transitBuaPort'] += $buaLoadedPort;
         $amount['transitBuaPort'] += $buaLoadedPort * $buaRate;
         $activity['transitBuaPort']['in'] = $buaLoadedPort; $activity['transitBuaPort']['receipt'] = $buaLoadedPort * $buaRate;
-        $applyManualAdjustment('transitBuaPort');
+        $applyManualAdjustment('transitBuaPort', 'before');
         $transitBuaRate = $qty['transitBuaPort'] > 0 ? $amount['transitBuaPort'] / $qty['transitBuaPort'] : 0;
         $transitBuaPortValue = $buaArrivedPort * $transitBuaRate;
         $qty['transitBuaPort'] -= $buaArrivedPort; $amount['transitBuaPort'] -= $transitBuaPortValue;
         $activity['transitBuaPort']['out'] = $buaArrivedPort; $activity['transitBuaPort']['outValue'] = $transitBuaPortValue;
+        $applyManualAdjustment('transitBuaPort', 'after');
         $qty['transitWpPort'] += $wpLoadedPort;
         $amount['transitWpPort'] += $wpLoadedPort * $washedRate;
         $activity['transitWpPort']['in'] = $wpLoadedPort; $activity['transitWpPort']['receipt'] = $wpLoadedPort * $washedRate;
-        $applyManualAdjustment('transitWpPort');
+        $applyManualAdjustment('transitWpPort', 'before');
         $transitWpRate = $qty['transitWpPort'] > 0 ? $amount['transitWpPort'] / $qty['transitWpPort'] : 0;
         $transitWpPortValue = $wpArrivedPort * $transitWpRate;
         $qty['transitWpPort'] -= $wpArrivedPort; $amount['transitWpPort'] -= $transitWpPortValue;
         $activity['transitWpPort']['out'] = $wpArrivedPort; $activity['transitWpPort']['outValue'] = $transitWpPortValue;
+        $applyManualAdjustment('transitWpPort', 'after');
 
         // KUNZ and ISP transit adjustments belong before their available balance
         // and rate, as specified in the inventory valuation handover.
-        foreach (['kunz','transitKunz'] as $id) {
-            $applyManualAdjustment($id);
-            $availableSnapshots[$id] = ['qty'=>$qty[$id] ?? 0.0,'value'=>$amount[$id] ?? 0.0];
-        }
         $portAvailableQty = $qty['port'] + $buaArrivedPort + $wpArrivedPort;
         $portAvailableValue = $amount['port'] + $transitBuaPortValue + $transitWpPortValue + $costs['port'];
         $qty['port'] = $portAvailableQty;
         $amount['port'] = $portAvailableValue;
         $activity['port']['in'] = $buaArrivedPort + $wpArrivedPort; $activity['port']['receipt'] = $transitBuaPortValue + $transitWpPortValue; $activity['port']['cost'] = $costs['port'];
+        $applyManualAdjustment('port', 'before');
         $portAvailableQty = $qty['port'];
         $portAvailableValue = $amount['port'];
         $availableSnapshots['port'] = ['qty'=>$portAvailableQty,'value'=>$portAvailableValue];
         $portRate = $portAvailableQty > 0 ? $portAvailableValue / $portAvailableQty : 0;
+        $shipping = app(PortMovementService::class)->reconciledTransfers($period, $qty['transitPort'], $qty['transitKunz'], $qty['transitDirectPort']);
+        if ($shipping !== null) $barging = $shipping['departPort'];
+        elseif ($period >= '2026-11') $barging = 0.0;
         $bargingValue = $barging * $portRate;
         $qty['port'] = $portAvailableQty - $barging;
         $amount['port'] = $portAvailableValue - $bargingValue;
         $activity['port']['out'] = $barging; $activity['port']['outValue'] = $bargingValue;
-        $applyManualAdjustment('port');
-
-        foreach (['highAsh','transitPort'] as $id) $applyManualAdjustment($id);
+        $applyManualAdjustment('port', 'after');
+        $shippingRows = [];
+        if ($shipping !== null) {
+            foreach ([
+                ['transitPort',$shipping['batDeparture'],'Barging Port to BAT / ISP'],
+                ['transitDirectPort',$shipping['directDeparture'],'Barging Port direct to Mother Vessel'],
+            ] as [$to,$volume,$label]) {
+                $value = $volume * $portRate;
+                $qty[$to] += $volume; $amount[$to] += $value;
+                $activity[$to]['in'] += $volume; $activity[$to]['receipt'] += $value;
+                $shippingRows[$to][] = ['label'=>$label,'qtyMT'=>$volume,'valueUSD'=>$value,'rateUSD'=>$portRate,'type'=>'receipt','source'=>'port'];
+            }
+            $applyManualAdjustment('transitPort', 'before');
+            $applyManualAdjustment('transitDirectPort', 'before');
+            $availableSnapshots['transitDirectPort'] = ['qty'=>$qty['transitDirectPort'],'value'=>$amount['transitDirectPort']];
+            $shippingRows['port'][] = ['label'=>'Barging Port · total departures','qtyMT'=>-$barging,'valueUSD'=>-$bargingValue,'rateUSD'=>$portRate,'type'=>'outflow','source'=>'transit'];
+            foreach ([['transitPort','kunz','arriveIsp','Loaded ISP'],['kunz','transitKunz','departIsp','Barging ISP']] as [$from,$to,$key,$label]) {
+                if ($from === 'kunz') $applyManualAdjustment('kunz', 'before');
+                $availableSnapshots[$from] = ['qty'=>$qty[$from],'value'=>$amount[$from]];
+                $rate = $qty[$from] > 0 ? $amount[$from] / $qty[$from] : 0;
+                $volume = $shipping[$key];
+                $value = $volume * $rate;
+                $qty[$from] -= $volume;
+                $amount[$from] -= $value;
+                $qty[$to] += $volume;
+                $amount[$to] += $value;
+                $activity[$from]['out'] += $volume;
+                $activity[$from]['outValue'] += $value;
+                $activity[$to]['in'] += $volume;
+                $activity[$to]['receipt'] += $value;
+                $shippingRows[$from][] = ['label'=>$label,'qtyMT'=>-$volume,'valueUSD'=>-$value,'rateUSD'=>$rate,'type'=>'outflow','source'=>$to];
+                $shippingRows[$to][] = ['label'=>$label,'qtyMT'=>$volume,'valueUSD'=>$value,'rateUSD'=>$rate,'type'=>'receipt','source'=>$from];
+                $applyManualAdjustment($from, 'after');
+            }
+            $applyManualAdjustment('transitPort', 'after');
+            $applyManualAdjustment('transitKunz', 'before');
+            $applyManualAdjustment('transitKunz', 'after');
+            $applyManualAdjustment('transitDirectPort', 'after');
+            $availableSnapshots['transitKunz'] = ['qty'=>$qty['transitKunz'],'value'=>$amount['transitKunz']];
+        } else {
+            foreach (['kunz','transitPort','transitKunz','transitDirectPort'] as $id) {
+                $applyManualAdjustment($id, 'before');
+                $availableSnapshots[$id] = ['qty'=>$qty[$id] ?? 0.0,'value'=>$amount[$id] ?? 0.0];
+                $applyManualAdjustment($id, 'after');
+            }
+        }
+        $applyManualAdjustment('highAsh', 'after');
 
         foreach ($stages as $id => $stage) {
             $begin = $opening->get($id);
@@ -310,21 +372,23 @@ class InventoryValuationService
             $availableRow = ['label'=>'Available at moving average','qtyMT'=>$availableQty,'valueUSD'=>$availableValue,'rateUSD'=>$stage['movingAverageRateUSD'],'type'=>'available'];
             $closingRow = ['label'=>'Closing balance','qtyMT'=>$stage['endingQtyMT'],'valueUSD'=>$stage['endingValueUSD'],'rateUSD'=>$stage['endingRateUSD'],'type'=>'closing'];
             $movement = static fn (string $label, float $movementQty, float $value, string $type, ?string $source = null): array => array_filter(['label'=>$label,'qtyMT'=>$movementQty,'valueUSD'=>$value,'rateUSD'=>abs($movementQty) > 0.000001 ? abs($value / $movementQty) : null,'type'=>$type,'source'=>$source], static fn ($v) => $v !== null);
+            $manualAt = static fn (string $location, string $position): array => array_values(array_filter($manualRows[$location] ?? [], static fn (array $row): bool => ($row['position'] ?? 'after') === $position));
             $stage['rows'] = match ($id) {
-                'bua' => [$openingRow,$movement('Coal mined — COGP Mining', $mined, $costs['bua'], 'receipt', 'Google Sheets + D365 GL'),$availableRow,$movement('Loaded to Wash Plant',-$buaLoadedWp,-$buaLoadedWp*$buaRate,'outflow','Google Sheets'),$movement('Loaded to BP PORT',-$buaLoadedPort,-$buaLoadedPort*$buaRate,'outflow','Google Sheets'),...($manualRows['bua'] ?? []),$closingRow],
-                'nonWash' => [$openingRow,$movement('Received from BUA to Washing Plant',$buaArrivedWp,$buaWpArrivalValue,'receipt','Google Sheets'),$movement('Add cost — Coal Hauling BUA to WP',0,$costs['nonWash'],'cost','D365 GL'),$availableRow,$movement('Washing Plant Feed',-$washFeedApplied,-$feedValue,'outflow','Google Sheets'),...($manualRows['nonWash'] ?? []),$closingRow],
-                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),$movement('Reject removed from Wash',-$reject,0.0,'outflow','Google Sheets'),$availableRow,$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...($manualRows['washed'] ?? []),$closingRow],
-                'highAsh' => [$openingRow,$availableRow,...($manualRows['highAsh'] ?? []),$closingRow],
-                'port' => [$openingRow,$movement('Received from BUA to Port',$buaArrivedPort,$transitBuaPortValue,'receipt','Google Sheets'),$movement('Received from Washing Plant to Port',$wpArrivedPort,$transitWpPortValue,'receipt','Google Sheets'),$movement('Add cost — hauling routes + COGP BP PORT',0,$costs['port'],'cost','D365 GL'),$availableRow,$movement('Barging',-$barging,-$bargingValue,'outflow','Google Sheets'),...($manualRows['port'] ?? []),$closingRow],
-                'transitBuaWp' => [$openingRow,$movement('Loaded at BUA',$buaLoadedWp,$buaLoadedWp*$buaRate,'receipt','Google Sheets'),...($manualRows['transitBuaWp'] ?? []),$availableRow,$movement('Arrived at Washing Plant',-$buaArrivedWp,-$buaWpArrivalValue,'outflow','Google Sheets'),$closingRow],
-                'transitBuaPort' => [$openingRow,$movement('Loaded at BUA',$buaLoadedPort,$buaLoadedPort*$buaRate,'receipt','Google Sheets'),...($manualRows['transitBuaPort'] ?? []),$movement('Arrived at BP PORT',-$buaArrivedPort,-$transitBuaPortValue,'outflow','Google Sheets'),$closingRow],
-                'transitWpPort' => [$openingRow,$movement('Loaded at Washing Plant',$wpLoadedPort,$wpLoadedPort*$washedRate,'receipt','Google Sheets'),...($manualRows['transitWpPort'] ?? []),$movement('Arrived at BP PORT',-$wpArrivedPort,-$transitWpPortValue,'outflow','Google Sheets'),$closingRow],
-                'kunz','transitKunz' => [$openingRow,...($manualRows[$id] ?? []),$availableRow,$closingRow],
+                'bua' => [$openingRow,$movement('Coal mined — COGP Mining', $mined, $costs['bua'], 'receipt', 'Google Sheets + D365 GL'),...$manualAt('bua','before'),$availableRow,$movement('Loaded to Wash Plant',-$buaLoadedWp,-$buaLoadedWp*$buaRate,'outflow','Google Sheets'),$movement('Loaded to BP PORT',-$buaLoadedPort,-$buaLoadedPort*$buaRate,'outflow','Google Sheets'),...$manualAt('bua','after'),$closingRow],
+                'nonWash' => [$openingRow,$movement('Received from BUA to Washing Plant',$buaArrivedWp,$buaWpArrivalValue,'receipt','Google Sheets'),$movement('Add cost — Coal Hauling BUA to WP',0,$costs['nonWash'],'cost','D365 GL'),...$manualAt('nonWash','before'),$availableRow,$movement('Washing Plant Feed',-$washFeedApplied,-$feedValue,'outflow','Google Sheets'),...$manualAt('nonWash','after'),$closingRow],
+                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),...$manualAt('washed','before'),$movement('Reject transferred to High Ash',-$reject,-$rejectValue,'outflow','Google Sheets'),$availableRow,$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...$manualAt('washed','after'),$closingRow],
+                'highAsh' => [$openingRow,...$manualAt('highAsh','before'),$movement('Reject received from Wash',$reject,$rejectValue,'receipt','Google Sheets'),$availableRow,...$manualAt('highAsh','after'),$closingRow],
+                'port' => [$openingRow,$movement('Received from BUA to Port',$buaArrivedPort,$transitBuaPortValue,'receipt','Google Sheets'),$movement('Received from Washing Plant to Port',$wpArrivedPort,$transitWpPortValue,'receipt','Google Sheets'),$movement('Add cost — hauling routes + COGP BP PORT',0,$costs['port'],'cost','D365 GL'),...$manualAt('port','before'),$availableRow,...($shippingRows['port'] ?? [$movement('Barging',-$barging,-$bargingValue,'outflow','Google Sheets')]),...$manualAt('port','after'),$closingRow],
+                'transitBuaWp' => [$openingRow,$movement('Loaded at BUA',$buaLoadedWp,$buaLoadedWp*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaWp','before'),$availableRow,$movement('Arrived at Washing Plant',-$buaArrivedWp,-$buaWpArrivalValue,'outflow','Google Sheets'),...$manualAt('transitBuaWp','after'),$closingRow],
+                'transitBuaPort' => [$openingRow,$movement('Loaded at BUA',$buaLoadedPort,$buaLoadedPort*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaPort','before'),$availableRow,$movement('Arrived at BP PORT',-$buaArrivedPort,-$transitBuaPortValue,'outflow','Google Sheets'),...$manualAt('transitBuaPort','after'),$closingRow],
+                'transitWpPort' => [$openingRow,$movement('Loaded at Washing Plant',$wpLoadedPort,$wpLoadedPort*$washedRate,'receipt','Google Sheets'),...$manualAt('transitWpPort','before'),$availableRow,$movement('Arrived at BP PORT',-$wpArrivedPort,-$transitWpPortValue,'outflow','Google Sheets'),...$manualAt('transitWpPort','after'),$closingRow],
+                'transitPort','kunz','transitKunz','transitDirectPort' => [$openingRow,...$manualAt($id,'before'),...($shippingRows[$id] ?? []),$availableRow,...$manualAt($id,'after'),$closingRow],
                 default => [$openingRow,...($manualRows[$id] ?? []),$closingRow],
             };
             $stages->put($id, $stage);
         }
         $included = $stages->filter(fn ($s) => ($s['includedInQuantityTotal'] ?? true) !== false);
+        $template['shippingApplied'] = $shipping !== null;
         $template['stages'] = $stages->values()->all();
         $template['periodKey'] = $period;
         $template['period'] = $period;
@@ -399,7 +463,7 @@ class InventoryValuationService
         $ytd['stages'] = array_map(function (array $stage) use ($baselineStages, $lastStages, $months, $flows): array {
             $base = $baselineStages->get($stage['id']);
             $last = $lastStages->get($stage['id']);
-            if (!$base || !$last) return $stage;
+            if (!$last) return $stage;
             $stage['beginningQtyMT'] = (float) ($base['beginningQtyMT'] ?? $base['endingQtyMT'] ?? 0);
             $stage['beginningValueUSD'] = (float) ($base['beginningValueUSD'] ?? $base['endingValueUSD'] ?? 0);
             foreach ($flows as $field) {
@@ -462,6 +526,7 @@ class InventoryValuationService
                 if ($row) $ytd[$key][] = $row;
             }
         }
+        $ytd['shippingApplied'] = $currentMonth['shippingApplied'] ?? false;
         return $ytd;
     }
 

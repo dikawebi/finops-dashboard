@@ -34,7 +34,7 @@ class CostPerMtService
         $matrix = $this->costs->build($period, $mode, true, $reportType);
         $periods = $this->periods($period, $mode);
         $syncedGlPeriods = array_fill_keys($matrix['d365Periods'] ?? [], true);
-        $missingCostPeriods = array_values(array_filter($periods, static fn (string $month): bool => $month >= '2026-10' && !isset($syncedGlPeriods[$month])));
+        $missingCostPeriods = array_values(array_filter($periods, static fn (string $month): bool => $month >= '2026-09' && !isset($syncedGlPeriods[$month])));
         $incompleteCost = $missingCostPeriods !== [];
         $metrics = MonthlyMetric::whereIn('period', $periods)->get()->groupBy('metric_key');
         $volume = function (string $key) use ($metrics, $periods): array {

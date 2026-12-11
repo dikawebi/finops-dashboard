@@ -9,9 +9,10 @@ class InternalWaInventoryService
 {
     private const LOCATIONS = [
         'bua'=>'BUA / Mine Site', 'nonWash'=>'Wash Plant — Non Wash', 'washed'=>'Wash Plant — Wash',
-        'highAsh'=>'High Ash', 'port'=>'BP PORT', 'transitPort'=>'In Transit to Port', 'kunz'=>'Kunz',
-        'transitKunz'=>'In Transit to Kunz', 'transitBuaWp'=>'In Transit BUA to WP',
+        'highAsh'=>'High Ash', 'port'=>'BP PORT', 'transitPort'=>'Coal in Transit to BAT', 'kunz'=>'ISP',
+        'transitKunz'=>'Coal in Transit from ISP', 'transitBuaWp'=>'In Transit BUA to WP',
         'transitBuaPort'=>'In Transit BUA to Port', 'transitWpPort'=>'In Transit WP to Port',
+        'transitDirectPort'=>'Coal in Transit from BP Port to Mother Vessel',
     ];
 
     public function build(string $period, string $mode = 'mtd'): array
@@ -107,7 +108,7 @@ class InternalWaInventoryService
             'internalWPOperational'=>$internalWPOperational,
             'internalWAMovementPeriods'=>$monthsWithData,'internalWAMissingPeriods'=>[],'internalAllocationWarnings'=>[],
             'modelOpeningBalances'=>$modelOpeningBalances,'openingSource'=>'google-sheets-wa-cogp-cogs',
-            'stages'=>$displayStages,'history'=>$history,
+            'stages'=>$displayStages,'history'=>$history,'shippingApplied'=>end($history)['shippingApplied'] ?? false,
             'totalEndingQtyMT'=>$current['totalEndingQtyMT'],'totalEndingValueUSD'=>$current['totalEndingValueUSD'],
             'overallAvgRateUSD'=>$current['totalEndingQtyMT'] ? $current['totalEndingValueUSD'] / $current['totalEndingQtyMT'] : 0,
             'cogsShippedQtyMT'=>$current['cogsShippedQtyMT'],'cogsShippedValUSD'=>$current['cogsShippedValUSD'],
@@ -233,7 +234,7 @@ class InternalWaInventoryService
         $this->available($stages,$qty,$value,'kunz');
         $ispSale = $this->outbound($stages,$qty,$value,'kunz',$n('ispSales'),'Sales',null);
         if (abs($n('ispHistoricalStockAdjustment')) > 1e-8) $this->add($stages,$qty,$value,'kunz','Historical WA stock balance alignment',$n('ispHistoricalStockAdjustment'),0.0,'historical','WA COGP-COGS');
-        foreach (['nonWash','highAsh','transitPort','transitKunz','transitBuaWp','transitBuaPort','transitWpPort'] as $id) $this->available($stages,$qty,$value,$id);
+        foreach (['nonWash','highAsh','transitPort','transitKunz','transitDirectPort','transitBuaWp','transitBuaPort','transitWpPort'] as $id) if (!isset($stages[$id]['availableQtyMT'])) $this->available($stages,$qty,$value,$id);
 
         $issues = [];
         foreach ($stages as $id=>&$stage) {
@@ -274,7 +275,8 @@ class InternalWaInventoryService
             }
         }
         $history['issues'] = $issues;
-        return [['stages'=>array_values($stages),'history'=>$history], $balances = array_map(static fn (array $stage): array => ['qtyMT'=>$stage['endingQtyMT'],'valueUSD'=>$stage['endingValueUSD']], array_intersect_key($stages, array_flip(['bua','washed','port','kunz']))), $issues];
+        $history['shippingApplied'] = false;
+        return [['stages'=>array_values($stages),'history'=>$history], $balances = array_map(static fn (array $stage): array => ['qtyMT'=>$stage['endingQtyMT'],'valueUSD'=>$stage['endingValueUSD']], array_intersect_key($stages, array_flip(['bua','washed','port','kunz','transitPort','transitKunz','transitDirectPort']))), $issues];
     }
 
     private function add(array &$stages, array &$qty, array &$value, string $id, string $label, float $quantity, float $amount, string $type, string $source = ''): void

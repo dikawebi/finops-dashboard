@@ -1,0 +1,8 @@
+.port-movement-status{margin:12px 16px;padding:10px 12px;border:1px solid #f0d08a;border-radius:7px;background:#fff9e9;color:#895b08;font-size:12px;line-height:1.5}
+.port-movement-status.is-reconciled{border-color:#b7dfc3;background:#effaf2;color:#24613b}
+.port-movement-physical{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 16px;padding:9px 12px;border-radius:7px;background:#f2f6fb;color:#425873;font-size:11px}
+.port-movement-physical strong{margin-right:auto;color:#263b57}
+.port-movement-physical span{padding-left:8px;border-left:1px solid #d7e0ea;font-variant-numeric:tabular-nums}
+.port-movement-note{margin:10px 16px 14px;padding:9px 11px;border-left:3px solid #d7a63a;background:#fff9e9;color:#6c5830;font-size:11px;line-height:1.5}
+.inventory-page .port-movement-status,.inventory-page .port-movement-physical,.inventory-page .port-movement-note{margin-right:14px;margin-left:14px}
+@media(max-width:640px){.port-movement-physical{align-items:flex-start;gap:7px}.port-movement-physical strong{flex:1 0 100%}.port-movement-physical span:first-of-type{padding-left:0;border-left:0}}

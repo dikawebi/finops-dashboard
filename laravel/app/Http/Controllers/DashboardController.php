@@ -29,8 +29,10 @@ class DashboardController extends Controller
         $report = (string) $request->query('report', 'external');
         abort_unless(in_array($report, ['internal','external'], true), 422, 'Invalid report type.');
         $data = $service->build($period, $mode, true, $report);
-        if ($period >= '2026-10' && !in_array($period, $data['d365Periods'] ?? [], true)) {
-            return response()->json(['success'=>false,'message'=>"{$period} cost overview requires imported D365 GL data. Baseline data is not used from October 2026 onward."], 409);
+        $requiredGlPeriods = array_values(array_filter($data['periods'] ?? [], static fn (string $month): bool => $month >= '2026-09'));
+        $missingGlPeriods = array_values(array_diff($requiredGlPeriods, $data['d365Periods'] ?? []));
+        if ($missingGlPeriods) {
+            return response()->json(['success'=>false,'message'=>'Imported D365 GL is required from September 2026 onward. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
         }
         return response()->json(['success' => true, 'data' => $data]);
     }
@@ -56,7 +58,16 @@ class DashboardController extends Controller
     public function financialStatements(Request $request, FinancialStatementService $service): JsonResponse
     {
         [$period, $mode] = $this->periodMode($request);
-        return response()->json(['success' => true, 'data' => $service->build($period, $mode)]);
+        $data = $service->build($period, $mode);
+        $requiredGlPeriods = [];
+        if ($period >= '2026-09') {
+            for ($month = '2026-09'; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredGlPeriods[] = $month;
+        }
+        $missingGlPeriods = array_values(array_filter($requiredGlPeriods, static fn (string $month): bool => (int) ($data['glMonths'][$month]['rows'] ?? 0) === 0));
+        if ($missingGlPeriods) {
+            return response()->json(['success'=>false,'message'=>'Financial Statements require imported D365 GL from September 2026 onward. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
+        }
+        return response()->json(['success' => true, 'data' => $data]);
     }
 
     public function inventory(Request $request, InventoryValuationService $service): JsonResponse
@@ -80,7 +91,13 @@ class DashboardController extends Controller
             if ($missing) return response()->json(['success'=>false,'message'=>'Inventory live roll-forward is missing Google Sheets production/movement sync or D365 GL for: '.implode(', ', $missing).'. Baseline data is not used from October 2026 onward.'], 409);
         }
         try {
-            return response()->json(['success' => true, 'data' => $service->build($period, $mode, $report)]);
+            $data = $service->build($period, $mode, $report);
+            $data['shipping'] = app(\App\Services\PortMovementService::class)->summary($period, $mode);
+            foreach ($data['stages'] ?? [] as $index => $stage) {
+                $names = ['transitPort'=>'Coal in Transit to BAT','kunz'=>'ISP','transitKunz'=>'Coal in Transit from ISP','transitDirectPort'=>'Coal in Transit from BP Port to Mother Vessel'];
+                if (isset($names[$stage['id']])) $data['stages'][$index]['name'] = $data['stages'][$index]['location'] = $names[$stage['id']];
+            }
+            return response()->json(['success'=>true,'data'=>$data]);
         } catch (\RuntimeException $exception) {
             if ($period >= '2026-10') return response()->json(['success'=>false,'message'=>$exception->getMessage()], 409);
             throw $exception;
@@ -436,11 +453,11 @@ class DashboardController extends Controller
             $glPeriods = GlEntry::query()->whereIn('period', $periods)->where('period', '>=', '2026-10')->distinct()->pluck('period')->all();
             foreach ($glPeriods as $glPeriod) {
                 $grand = $costs->build($glPeriod, 'mtd')['grandTotal'];
-                foreach ([['Overhead BUA', (float) $grand['valMining'], false], ['OVH JKT & PC', (float) $grand['directGA'], false], ['Washplant', (float) $grand['valWP'], true], ['Loading BLC', (float) $grand['valPort'], true]] as [$activity, $amount, $add]) {
+                foreach ([['Washplant', (float) $grand['valWP']], ['Loading BLC', (float) $grand['valPort']]] as [$activity, $amount]) {
                     foreach ($groups as &$group) {
                         if ($group['entity'] !== 'BP' || $group['activity'] !== $activity) continue;
                         $existing = (float) ($group['months'][$glPeriod] ?? 0);
-                        $group['months'][$glPeriod] = $add ? $existing + $amount : $amount;
+                        $group['months'][$glPeriod] = $existing + $amount;
                         $group['glMonths'][$glPeriod] = (float) ($group['glMonths'][$glPeriod] ?? 0) + $amount;
                         break;
                     }

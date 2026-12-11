@@ -256,7 +256,7 @@ class GoogleSheetsProductionSync
         try {
         $values = [];
         for ($start = 1; $start <= 50000; $start += 500) {
-            $range = "'{$sheet}'!A{$start}:AY".($start + 499);
+            $range = "'{$sheet}'!A{$start}:BH".($start + 499);
             $url = 'https://sheets.googleapis.com/v4/spreadsheets/'.rawurlencode($spreadsheet).'/values/'.rawurlencode($range);
             $response = Http::withToken($token)->timeout(60)->get($url, ['valueRenderOption' => 'UNFORMATTED_VALUE']);
             if ($response->failed()) throw new RuntimeException('Google Sheets API gagal: HTTP '.$response->status().' '.$response->json('error.message', ''));
@@ -276,6 +276,19 @@ class GoogleSheetsProductionSync
         $rows = $details = $productionPeriods = $inventoryMovements = [];
         $washMetricColumns = [];
         foreach (['Feed', 'Reject', 'Clean Cooking', 'Barging'] as $metric) $washMetricColumns[$metric] = $this->findHeaderColumn($values[1] ?? [], $metric);
+        $shippingColumns = [];
+        foreach (PortMovementService::HEADERS as $key => $title) {
+            foreach (array_slice($values, 0, 3) as $headers) {
+                $column = $this->findHeaderColumn(array_slice($headers, 52), $title);
+                if ($column !== null) {
+                    $shippingColumns[$key] = 51 + $column;
+                    break;
+                }
+            }
+        }
+        if ($selectedPeriod >= '2026-11' && count($shippingColumns) !== count(PortMovementService::HEADERS)) {
+            throw new RuntimeException('Missing Produksi shipping headers: '.implode(', ', array_diff_key(PortMovementService::HEADERS, $shippingColumns)));
+        }
         $sheetMovements = $this->summarizeProductionMovements($values, $washMetricColumns);
         foreach (array_slice($values, 3, null, true) as $offset => $cells) {
             $date = $this->date($cells[$dateColumn] ?? null);
@@ -283,6 +296,14 @@ class GoogleSheetsProductionSync
             $period = substr($date, 0, 7);
             $productionPeriods[$period] = true;
             $get = static fn (?int $column): mixed => $column ? ($cells[$column - 1 + $columnOffset] ?? null) : null;
+            if ($period >= '2026-11' && count($shippingColumns) === count(PortMovementService::HEADERS)) {
+                foreach ($shippingColumns as $key => $index) {
+                    $details[] = $this->detail($date, [
+                        'activity'=>'Port & ISP movements', 'metric'=>$key,
+                        'unit'=>$key === 'price' ? 'USD/MT' : 'MT',
+                    ], $this->number($cells[$index] ?? null));
+                }
+            }
             $coal = $this->number($get($coalColumn));
             $routes = ['bua_to_port' => ['PT BP' => $this->number($get(28)), 'PT SMA' => $this->number($get(30)), 'PT HRS' => $this->number($get(32))], 'wp_to_port' => ['PT BP (WP)' => $this->number($get(29)), 'PT SMA (WP)' => $this->number($get(31)), 'PT HRS (WP)' => $this->number($get(33))]];
             $rows[] = ['production_date' => $date, 'period' => $period, 'coal_getting_mt' => $coal, 'routes' => json_encode($routes), 'source' => 'google_sheets', 'updated_at' => now(), 'created_at' => now()];
@@ -426,7 +447,7 @@ class GoogleSheetsProductionSync
             $clean = $sheet['cleanCookingMT'] ?? null;
             if ($feed > 0) $appendMovement($period, 'nonWash', 'washFeed', -$feed, ['output_clean_mt'=>$clean,'output_reject_mt'=>$reject,'reconciliation_delta_mt'=>$clean === null ? null : round($feed-$clean-$reject,6)]);
             if ($clean !== null && $clean > 0) $appendMovement($period, 'washed', 'washOutput', $clean, ['source'=>'Clean Cooking']);
-            if ($reject > 0) $appendMovement($period, 'washed', 'washReject', $reject, ['source'=>'Reject','effect'=>'reduce_wash_only']);
+            if ($reject > 0) $appendMovement($period, 'washed', 'washReject', $reject, ['source'=>'Reject','effect'=>'transfer_to_high_ash_at_wash_moving_average']);
             $barging = $sheet['bargingMT'] ?? null;
             if ($barging !== null && $barging > 0) $appendMovement($period, 'port', 'barging', -$barging, ['source'=>'Google Sheets Coal Wash / Barging']);
         }
