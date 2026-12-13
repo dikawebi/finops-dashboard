@@ -178,7 +178,7 @@ class DashboardController extends Controller
         ]]);
     }
 
-    public function overviewDaily(Request $request): JsonResponse
+    public function overviewDaily(Request $request, DailyCogpService $dailyCogp, D365AllocationService $allocation): JsonResponse
     {
         [$period, $mode] = $this->periodMode($request);
         $report = (string) $request->query('report', 'external');
@@ -193,10 +193,9 @@ class DashboardController extends Controller
             ->whereNotNull('coal_getting_mt')->orderBy('production_date')->get(['production_date','coal_getting_mt']);
         $activities = \Illuminate\Support\Facades\DB::table('production_activity_details')->whereBetween('production_date', [$fromDate, $toDate])
             ->where('source', 'google_sheets')->where(function ($query): void {
-                $query->whereNotNull('value')->orWhereIn('metric', ['overview_volume','overview_cogp','overview_overhead']);
+                $query->whereNotNull('value')->orWhere('metric', 'overview_volume');
             })->get(['production_date','activity','activity_type','route','contractor','metric','value']);
         $dailyMap = [];
-        $dailySheetCosts = [];
         $hasHaulingSummary = [];
         foreach ($daily as $row) {
             $date = $row->production_date->format('Y-m-d');
@@ -210,31 +209,90 @@ class DashboardController extends Controller
                 $dailyMap[$date]['hauling'] = $row->value === null ? null : (float) $row->value;
                 $hasHaulingSummary[$date] = true;
             }
-            if (in_array($row->metric, ['overview_cogp','overview_overhead'], true)) {
-                $dailySheetCosts[$date][$row->activity][$row->metric] = $row->value === null ? null : (float) $row->value;
-            }
             if (strcasecmp((string) $row->activity, 'OB Removal') === 0) $dailyMap[$date]['ob'] = (float) ($dailyMap[$date]['ob'] ?? 0) + (float) $row->value;
             if (strcasecmp((string) $row->activity, 'Coal Hauling') === 0 && strcasecmp((string) $row->metric, 'quantity') === 0 && !isset($hasHaulingSummary[$date])) $dailyMap[$date]['hauling'] = (float) ($dailyMap[$date]['hauling'] ?? 0) + (float) $row->value;
         }
-        $costDates = array_keys($dailyMap);
+        // Match the reference daily COGP formula using only synced Google Sheets
+        // inputs and imported D365 GL. Missing formula inputs remain unavailable.
+        $activityRows = \Illuminate\Support\Facades\DB::table('production_activity_details')
+            ->whereBetween('production_date', [$fromDate, $toDate])->where('source', 'google_sheets')
+            ->get(['production_date','activity','activity_type','route','contractor','metric','value']);
+        $periods = [];
+        for ($cursor = \Carbon\Carbon::createFromFormat('Y-m', $fromPeriod); $cursor->lte(\Carbon\Carbon::createFromFormat('Y-m', $period)); $cursor->addMonth()) $periods[] = $cursor->format('Y-m');
+        $accrualItems = \Illuminate\Support\Facades\DB::table('db_accrual_items')->whereIn('period', $periods)->get();
+        $parameters = \Illuminate\Support\Facades\DB::table('db_daily_cogp_parameters')->whereIn('period', $periods)->get();
+        $productionRows = DailyProduction::query()->whereBetween('period', [$fromPeriod, $period])->where('source', 'google_sheets')
+            ->whereNotNull('coal_getting_mt')->orderBy('production_date')->get(['production_date','coal_getting_mt']);
+        $miningEstimates = $dailyCogp->calculate($productionRows, $activityRows, $accrualItems, $parameters);
+
+        // A last-day monthly hauling recap is not a daily contractor amount.
+        $recapDates = [];
+        foreach ($dailyMap as $date => $record) {
+            if (substr($date, 0, 7) >= '2026-11' || !is_finite((float) ($record['hauling'] ?? NAN))) continue;
+            $day = (int) substr($date, 8, 2);
+            $lastDay = (int) \Carbon\Carbon::createFromFormat('Y-m-d', $date)->endOfMonth()->format('d');
+            if ($day !== $lastDay) continue;
+            $earlier = array_filter($dailyMap, static fn (array $item, string $itemDate): bool => substr($itemDate, 0, 7) === substr($date, 0, 7) && $itemDate < $date && is_finite((float) ($item['hauling'] ?? NAN)), ARRAY_FILTER_USE_BOTH);
+            $sum = array_sum(array_map(static fn (array $item): float => (float) $item['hauling'], $earlier));
+            if (count($earlier) >= 5 && $sum > 0 && $record['hauling'] >= $sum * 0.7 && $record['hauling'] <= $sum * 1.5) {
+                $dailyMap[$date]['hauling'] = null;
+                $recapDates[] = $date;
+            }
+        }
+        $contractorCosts = $dailyCogp->calculateContractorHauling($activityRows, $accrualItems, $recapDates);
+
+        $contractorAccounts = \Illuminate\Support\Facades\DB::table('cost_accounts')->where('account_code', 'like', '5000400%')->pluck('account_code')->map(static fn ($code): string => trim((string) $code))->all();
+        $glRows = GlEntry::query()->where('source_type', 'd365')->whereBetween('entry_date', [$fromDate, $toDate])
+            ->get(['entry_date','main_account','amount_reporting','costing_to','valuation_to','activity','location','department','group_activity']);
+        $costByDate = [];
+        $glMonths = [];
+        $unmodeledContractorMonths = [];
+        foreach ($glRows as $entry) {
+            $date = $entry->entry_date?->format('Y-m-d');
+            $code = trim((string) $entry->main_account);
+            if (!$date || !preg_match('/^[5-9]/', $code) || !is_numeric($entry->amount_reporting)) continue;
+            $amount = (float) $entry->amount_reporting;
+            $month = substr($date, 0, 7);
+            $glMonths[$month] = true;
+            $mapping = $allocation->resolveGlEntry($entry);
+            $costing = strtolower(trim((string) ($mapping['costing_to'] ?? $entry->costing_to)));
+            $valuation = strtolower(trim((string) ($mapping['valuation_to'] ?? $entry->valuation_to)));
+            $costingKey = preg_replace('/[\\s_-]+/', '', $costing);
+            $costByDate[$date] ??= ['ga'=>0.0,'haulingGL'=>0.0];
+            $isDirectHauling = preg_match('/^[56]/', $code) && !in_array($code, ['6000003','6000004'], true)
+                && $costingKey === 'directexpense' && str_contains($valuation, 'haul');
+            if ($isDirectHauling) {
+                $costByDate[$date]['ga'] += $amount;
+                continue;
+            }
+            if (in_array($code[0], ['7','8','9'], true) || preg_match('/direct.?expense|sell|market|mkt/i', $costing) || !str_contains($costing, 'haul')) continue;
+            if (in_array($code, $contractorAccounts, true)) {
+                if (!in_array($code, ['5000407','5000408','5000409','5000411'], true) && abs($amount) > 0.000001) $unmodeledContractorMonths[$month] = true;
+                continue;
+            }
+            $costByDate[$date]['haulingGL'] += $amount;
+        }
+
+        $costDates = array_values(array_unique([...array_keys($dailyMap), ...array_keys($costByDate)]));
         sort($costDates);
-        $costSeries = array_map(static function (string $date) use ($dailySheetCosts): array {
-            $mining = $dailySheetCosts[$date]['Coal Getting'] ?? [];
-            $hauling = $dailySheetCosts[$date]['Coal Hauling'] ?? [];
-            $miningCogp = $mining['overview_cogp'] ?? null;
-            $haulingCogp = $hauling['overview_cogp'] ?? null;
-            $miningOverhead = $mining['overview_overhead'] ?? null;
-            $haulingOverhead = $hauling['overview_overhead'] ?? null;
+        $costSeries = array_map(static function (string $date) use ($miningEstimates, $contractorCosts, $costByDate, $glMonths, $unmodeledContractorMonths, $recapDates): array {
+            $mining = $miningEstimates[$date] ?? null;
+            $hauling = $contractorCosts[$date] ?? null;
+            $gl = $costByDate[$date] ?? ['ga'=>0.0,'haulingGL'=>0.0];
+            $month = substr($date, 0, 7);
+            $hasGl = isset($glMonths[$month]);
+            $complete = $mining !== null && !$mining['missing'] && $hauling !== null && is_finite((float) ($hauling['amount'] ?? NAN))
+                && $hasGl && !isset($unmodeledContractorMonths[$month]) && !in_array($date, $recapDates, true);
             return [
                 'date'=>$date,
-                'coalGettingCogp'=>$miningCogp,
-                'coalHaulingCogp'=>$haulingCogp,
-                'cogp'=>$miningCogp !== null && $haulingCogp !== null ? $miningCogp + $haulingCogp : null,
-                'coalGettingOverhead'=>$miningOverhead,
-                'coalHaulingOverhead'=>$haulingOverhead,
-                'overhead'=>$miningOverhead !== null && $haulingOverhead !== null ? $miningOverhead + $haulingOverhead : null,
-                'cogpAvailable'=>$miningCogp !== null && $haulingCogp !== null,
-                'overheadAvailable'=>$miningOverhead !== null && $haulingOverhead !== null,
+                'miningCogp'=>$mining && !$mining['missing'] ? $mining['cogp'] : null,
+                'haulingContractor'=>$hauling['amount'] ?? null,
+                'haulingGL'=>$hasGl ? $gl['haulingGL'] : null,
+                'cogp'=>$complete ? $mining['cogp'] + $hauling['amount'] + $gl['haulingGL'] : null,
+                'fuel'=>$mining && !$mining['missing'] ? $mining['fuel'] : null,
+                'ga'=>$hasGl ? $gl['ga'] : null,
+                'gaAvailable'=>$hasGl,
+                'haulingMissing'=>$hauling['missing'] ?? [],
             ];
         }, $costDates);
         // The DB-sheet quantity rows are authoritative for contractor volumes.
@@ -249,7 +307,7 @@ class DashboardController extends Controller
         return response()->json(['success'=>true,'data'=>[
             'haulingEntities'=>$haulingEntities,'miningBreakdown'=>$miningBreakdown,
             'daily'=>array_values($dailyMap),'costs'=>$costSeries,
-            'source'=>'Google Sheets Produksi: T/AU volume, AX/AV COGP, AY/AW overhead','reportType'=>$report,'mode'=>$mode,'period'=>$period,
+            'source'=>'Google Sheets production and DB cost parameters + D365 dated GL','reportType'=>$report,'mode'=>$mode,'period'=>$period,
             'sheetsLastSyncedAt'=>SystemConfig::get('sheetsSync', [])['last_synced_at'] ?? null,
         ]]);
     }

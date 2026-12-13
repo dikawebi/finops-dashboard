@@ -420,8 +420,8 @@ function attachMapPopover(panel, map, options) {
                     ['Clean coal produced', value('cleanCoalMT')],
                     ['Reject / High Ash', value('rejectMT')],
                     ['Transfer to Port', value('toPortMT')],
-                    ['Combined WP closing', `${qty(breakdown.qty)} · USD ${flowRate(breakdown.rate)} / MT`],
-                ], note:'WA COGP-COGS supplies combined WP stock and transfers. Feed and reject are operating volumes; separate WP stock balances are unavailable.' });
+                    ['Combined WP closing', options.washStock ? `${qty(options.washStock.qty)} · ${options.washStock.rate == null ? '—' : `USD ${flowRate(options.washStock.rate)} / MT`}` : '—'],
+                ], note:'Combined WP closing is the sum of raw, clean coal, and reject closing balances from Inventory Valuation. WA COGP-COGS supplies operating movements; its available quantity is shown separately above.' });
             }
             return {
                 title: `${location} — WA Cost Breakdown`,

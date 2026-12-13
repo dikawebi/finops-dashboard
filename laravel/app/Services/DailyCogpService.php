@@ -133,7 +133,7 @@ class DailyCogpService
     }
 
     /** Daily contractor hauling cost, using only synced Production quantities and DB rates. */
-    public function calculateContractorHauling(iterable $activityRows, iterable $accrualItems): array
+    public function calculateContractorHauling(iterable $activityRows, iterable $accrualItems, array $excludedDates = []): array
     {
         $rates = [];
         foreach ($accrualItems as $item) {
@@ -156,6 +156,11 @@ class DailyCogpService
             if (strcasecmp((string) ($row['activity'] ?? ''), 'Coal Hauling') !== 0 || strcasecmp((string) ($row['metric'] ?? ''), 'quantity') !== 0) continue;
             $date = substr((string) ($row['production_date'] ?? ''), 0, 10);
             if ($date === '') continue;
+            if (in_array($date, $excludedDates, true)) {
+                $result[$date] = ['amount'=>null,'missing'=>['Monthly recap is not a daily volume'],'hasVolume'=>false];
+                continue;
+            }
+            if (isset($result[$date]['missing']) && in_array('Monthly recap is not a daily volume', $result[$date]['missing'], true)) continue;
             $result[$date] ??= ['amount'=>0.0,'missing'=>[],'hasVolume'=>false];
             $qty = $this->nullableNumber($row['value'] ?? null);
             if ($qty === null) continue;
