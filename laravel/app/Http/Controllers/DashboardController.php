@@ -29,10 +29,10 @@ class DashboardController extends Controller
         $report = (string) $request->query('report', 'external');
         abort_unless(in_array($report, ['internal','external'], true), 422, 'Invalid report type.');
         $data = $service->build($period, $mode, true, $report);
-        $requiredGlPeriods = array_values(array_filter($data['periods'] ?? [], static fn (string $month): bool => $month >= '2026-09'));
+        $requiredGlPeriods = array_values(array_filter($data['periods'] ?? [], static fn (string $month): bool => $month >= '2026-10'));
         $missingGlPeriods = array_values(array_diff($requiredGlPeriods, $data['d365Periods'] ?? []));
         if ($missingGlPeriods) {
-            return response()->json(['success'=>false,'message'=>'Imported D365 GL is required from September 2026 onward. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
+            return response()->json(['success'=>false,'message'=>'Imported D365 GL is required from October 2026 onward. September uses the approved historical baseline. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
         }
         return response()->json(['success' => true, 'data' => $data]);
     }
@@ -60,12 +60,12 @@ class DashboardController extends Controller
         [$period, $mode] = $this->periodMode($request);
         $data = $service->build($period, $mode);
         $requiredGlPeriods = [];
-        if ($period >= '2026-09') {
-            for ($month = '2026-09'; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredGlPeriods[] = $month;
+        if ($period >= '2026-10') {
+            for ($month = '2026-10'; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredGlPeriods[] = $month;
         }
         $missingGlPeriods = array_values(array_filter($requiredGlPeriods, static fn (string $month): bool => (int) ($data['glMonths'][$month]['rows'] ?? 0) === 0));
         if ($missingGlPeriods) {
-            return response()->json(['success'=>false,'message'=>'Financial Statements require imported D365 GL from September 2026 onward. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
+            return response()->json(['success'=>false,'message'=>'Financial Statements require imported D365 GL from October 2026 onward. September uses the approved historical baseline. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
         }
         return response()->json(['success' => true, 'data' => $data]);
     }
@@ -78,9 +78,10 @@ class DashboardController extends Controller
         abort_unless((bool) preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period), 422, 'Invalid period.');
         abort_unless(in_array($mode, ['mtd', 'ytd'], true), 422, 'Invalid mode.');
         abort_unless(in_array($report, ['internal','external'], true), 422, 'Invalid report type.');
-        if ($period >= '2026-10') {
+        $inventoryLiveStart = $report === 'external' ? '2026-11' : '2026-10';
+        if ($period >= $inventoryLiveStart) {
             $requiredPeriods = [];
-            for ($month = '2026-10'; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredPeriods[] = $month;
+            for ($month = $inventoryLiveStart; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredPeriods[] = $month;
             $missing = [];
             foreach ($requiredPeriods as $requiredPeriod) {
                 $sheetsReady = \Illuminate\Support\Facades\DB::table('inventory_movements')->where('period', $requiredPeriod)->where('source', 'google_sheets')->exists()

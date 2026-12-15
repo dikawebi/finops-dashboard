@@ -12,6 +12,9 @@ class InventoryValuationService
     public function build(string $period, string $mode = 'mtd', string $reportType = 'external'): array
     {
         $reportType = $reportType === 'internal' ? 'internal' : 'external';
+        if ($reportType === 'external' && $period === '2026-10' && in_array($mode, ['mtd', 'ytd'], true)) {
+            return $this->closedExternalOctoberSnapshot($mode);
+        }
         if ($reportType === 'internal') {
             $internal = app(InternalWaInventoryService::class)->build($period, $mode);
             if ($internal['available']) return $internal;
@@ -60,6 +63,7 @@ class InventoryValuationService
     {
         $cutover = '2026-10';
         if ($period < $cutover) return null;
+        if ($reportType === 'external' && $period === '2026-10') return $this->closedExternalOctoberSnapshot('mtd');
         if ($period === $cutover) {
             $september = base_path('../baseline/reference_dump/inventory-valuation_2026-09_mtd.json');
             if (!is_file($september)) return null;
@@ -72,6 +76,106 @@ class InventoryValuationService
         $month = $this->buildLiveMonthFromSources($period, $openingData, $reportType);
         if ($month === null || $mode === 'mtd') return $month;
         return $this->buildLiveYtdFromSources($period, $month, $reportType);
+    }
+
+    /** Return the approved closed October workbook snapshot without reapplying live GL or manual inputs. */
+    private function closedExternalOctoberSnapshot(string $mode): array
+    {
+        $snapshotPath = base_path('../baseline/reference_dump/inventory-valuation_2026-10_external_closed.json');
+        $contents = is_file($snapshotPath) ? file_get_contents($snapshotPath) : false;
+        if ($contents === false) throw new \RuntimeException('The October External closed-period snapshot from the 1.1 handover is missing.');
+        $snapshot = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $contents), true, 512, JSON_THROW_ON_ERROR);
+        $baselinePath = base_path('../baseline/reference_dump/inventory-valuation_2026-09_ytd.json');
+        $baseline = is_file($baselinePath) ? json_decode(file_get_contents($baselinePath), true, 512, JSON_THROW_ON_ERROR)['data'] : [];
+        $baselineStages = collect($baseline['stages'] ?? [])->keyBy('id');
+        $monthlyStages = collect($snapshot['stages'] ?? [])->keyBy('id');
+        $rejectValue = collect($monthlyStages->get('washed')['rows'] ?? [])
+            ->filter(static fn (array $row): bool => ($row['type'] ?? '') === 'outflow' && str_contains(strtolower((string) ($row['label'] ?? '')), 'high ash'))
+            ->sum(static fn (array $row): float => abs((float) ($row['valueUSD'] ?? 0)));
+        $periodStages = [];
+        foreach ($monthlyStages as $id => $raw) {
+            $rows = $raw['rows'] ?? [];
+            $available = collect($rows)->firstWhere('type', 'available') ?? [];
+            $stage = $raw;
+            $stage['location'] = $raw['name'] ?? $id;
+            $stage['includedInQuantityTotal'] = (bool) ($raw['includedInTotal'] ?? true);
+            $stage['includedInValueTotal'] = (bool) ($raw['includedInTotal'] ?? true);
+            $stage['availableQtyMT'] = (float) ($available['qtyMT'] ?? 0);
+            $stage['availableValueUSD'] = (float) ($available['valueUSD'] ?? 0);
+            $stage['movingAverageRateUSD'] = (float) ($available['rateUSD'] ?? ($stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0));
+            $stage['endingRateUSD'] = (float) ($stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0);
+            $stage['costSource'] = 'workbook';
+            $stage['quantitySource'] = 'workbook';
+            if ($rejectValue > 0 && $id === 'washed') {
+                $stage['outflowValueUSD'] = max(0, (float) ($stage['outflowValueUSD'] ?? 0) - $rejectValue);
+                $stage['endingValueUSD'] = (float) ($stage['endingValueUSD'] ?? 0) + $rejectValue;
+                $stage['endingRateUSD'] = $stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0;
+                $stage['rows'] = array_map(static function (array $row): array {
+                    if (($row['type'] ?? '') === 'outflow' && str_contains(strtolower((string) ($row['label'] ?? '')), 'high ash')) {
+                        $row['valueUSD'] = 0.0;
+                        $row['rateUSD'] = 0.0;
+                        $row['label'] = 'Reject removed from Wash — quantity only';
+                    }
+                    return $row;
+                }, $stage['rows']);
+            } elseif ($rejectValue > 0 && $id === 'highAsh') {
+                $stage['receiptValueUSD'] = max(0, (float) ($stage['receiptValueUSD'] ?? 0) - $rejectValue);
+                $stage['endingValueUSD'] = max(0, (float) ($stage['endingValueUSD'] ?? 0) - $rejectValue);
+                $stage['endingRateUSD'] = $stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0;
+                $stage['rows'] = array_map(static function (array $row): array {
+                    if (($row['type'] ?? '') === 'receipt' && str_contains(strtolower((string) ($row['label'] ?? '')), 'wash plant')) {
+                        $row['valueUSD'] = 0.0;
+                        $row['rateUSD'] = 0.0;
+                        $row['label'] = 'Reject received — quantity only';
+                    }
+                    return $row;
+                }, $stage['rows']);
+            }
+            $rows = $stage['rows'];
+            if ($mode === 'ytd') {
+                $prior = $baselineStages->get($id, []);
+                foreach (['inflowQtyMT','receiptValueUSD','addedCostUSD','outflowQtyMT','outflowValueUSD','adjustmentQtyMT','adjustmentValueUSD'] as $field) {
+                    $stage[$field] = (float) ($prior[$field] ?? 0) + (float) ($stage[$field] ?? 0);
+                }
+                $stage['beginningQtyMT'] = (float) ($prior['beginningQtyMT'] ?? $stage['beginningQtyMT'] ?? 0);
+                $stage['beginningValueUSD'] = (float) ($prior['beginningValueUSD'] ?? $stage['beginningValueUSD'] ?? 0);
+                $stage['rows'] = array_merge($prior['rows'] ?? [], array_map(static function (array $row): array {
+                    $row['label'] = '2026-10 — '.($row['label'] ?? 'Movement');
+                    return $row;
+                }, array_values(array_filter($rows, static fn (array $row): bool => !in_array($row['type'] ?? '', ['opening','closing'], true)))));
+                $stage['rows'][] = ['label'=>'Closing balance','qtyMT'=>$stage['endingQtyMT'],'valueUSD'=>$stage['endingValueUSD'],'rateUSD'=>$stage['endingRateUSD'],'type'=>'closing'];
+            }
+            $periodStages[] = $stage;
+        }
+
+        $history = array_values(array_filter($baseline['history'] ?? [], static fn (array $row): bool => ($row['period'] ?? '') < '2026-10'));
+        $history[] = ['period'=>'2026-10','totalEndingQtyMT'=>(float) ($snapshot['totalEndingQtyMT'] ?? 0),
+            'totalEndingValueUSD'=>(float) ($snapshot['totalEndingValueUSD'] ?? 0),'cogsShippedQtyMT'=>0,'cogsShippedValUSD'=>0,
+            'hasCostData'=>true,'costSource'=>'workbook','quantitySource'=>'workbook','issues'=>$snapshot['issues'] ?? []];
+        $bua = collect($periodStages)->firstWhere('id', 'bua') ?? [];
+        $bua['period'] = '2026-10';
+        $buaHistory = array_values(array_filter($baseline['buaHistory'] ?? [], static fn (array $row): bool => ($row['period'] ?? '') < '2026-10'));
+        if ($bua) $buaHistory[] = $bua;
+
+        $manualInputs = InventoryManualInput::query()->where('period','2026-10')->where('status','active')->get()->map(static fn (InventoryManualInput $input): array => [
+            'id'=>$input->id,'period'=>$input->period,'location'=>$input->location,'type'=>$input->input_type,
+            'input_type'=>$input->input_type,'qty_mt'=>(float) $input->qty_mt,'qtyMT'=>(float) $input->qty_mt,
+            'adjustment_usd'=>(float) ($input->adjustment_usd ?? 0),'valueUSD'=>(float) ($input->adjustment_usd ?? 0),
+            'reference'=>$input->reference,'position'=>$input->position,'status'=>$input->status,
+            'reconciliationStatus'=>'Retained; not applied to the closed-period snapshot',
+        ])->all();
+
+        return array_merge($snapshot, [
+            'period'=>'2026-10','periodKey'=>'2026-10','mode'=>$mode,'reportType'=>'external',
+            'startPeriod'=>'2026-01','rangeStart'=>$mode === 'ytd' ? '2026-01' : '2026-10',
+            'stages'=>$periodStages,'history'=>$history,'buaHistory'=>$buaHistory,
+            'dataSource'=>'1.1-closed-period-workbook-snapshot','quantitySource'=>'workbook','costSource'=>'workbook',
+            'dynamicSourceStatus'=>'closed-snapshot','shippingApplied'=>false,
+            'reportBasis'=>'External October 2026 uses the closed-period snapshot from the 15 December 2026 handover package. The exported snapshot itself retains isProvisional=true; that source status is preserved. Live movements, D365 GL, and stored manual adjustments do not recalculate this month.',
+            'manualInputs'=>$manualInputs,'manualAdjustmentReconciliation'=>$manualInputs,
+            'totalEndingQtyMT'=>(float) ($snapshot['totalEndingQtyMT'] ?? 0),
+            'totalEndingValueUSD'=>(float) ($snapshot['totalEndingValueUSD'] ?? 0),
+        ]);
     }
 
     private function buildLiveMonthFromSources(string $period, array $openingData, string $reportType = 'external'): ?array
@@ -239,18 +343,16 @@ class InventoryValuationService
         $applyManualAdjustment('washed', 'before');
         $availableSnapshots['washed'] = ['qty'=>$qty['washed'],'value'=>$amount['washed']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
-        $rejectValue = $reject * $washedRate;
-        // Match localhost:3000: Reject leaves Wash at its available moving-average
-        // rate and is received into High Ash at the same value.
+        // Reject is a quantity-only loss from Wash and quantity-only receipt to High Ash.
+        // Its value stays with the remaining Wash balance, matching the approved formula.
+        $rejectValue = 0.0;
         $qty['washed'] -= $reject;
-        $amount['washed'] -= $rejectValue;
         $activity['washed']['out'] = $reject;
-        $activity['washed']['outValue'] = $rejectValue;
+        $activity['washed']['outValue'] = 0.0;
         $applyManualAdjustment('highAsh', 'before');
         $qty['highAsh'] += $reject;
-        $amount['highAsh'] += $rejectValue;
         $activity['highAsh']['in'] += $reject;
-        $activity['highAsh']['receipt'] += $rejectValue;
+        $activity['highAsh']['receipt'] += 0.0;
         $availableSnapshots['highAsh'] = ['qty'=>$qty['highAsh'],'value'=>$amount['highAsh']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
         $washedOut = $wpLoadedPort;
@@ -376,8 +478,8 @@ class InventoryValuationService
             $stage['rows'] = match ($id) {
                 'bua' => [$openingRow,$movement('Coal mined — COGP Mining', $mined, $costs['bua'], 'receipt', 'Google Sheets + D365 GL'),...$manualAt('bua','before'),$availableRow,$movement('Loaded to Wash Plant',-$buaLoadedWp,-$buaLoadedWp*$buaRate,'outflow','Google Sheets'),$movement('Loaded to BP PORT',-$buaLoadedPort,-$buaLoadedPort*$buaRate,'outflow','Google Sheets'),...$manualAt('bua','after'),$closingRow],
                 'nonWash' => [$openingRow,$movement('Received from BUA to Washing Plant',$buaArrivedWp,$buaWpArrivalValue,'receipt','Google Sheets'),$movement('Add cost — Coal Hauling BUA to WP',0,$costs['nonWash'],'cost','D365 GL'),...$manualAt('nonWash','before'),$availableRow,$movement('Washing Plant Feed',-$washFeedApplied,-$feedValue,'outflow','Google Sheets'),...$manualAt('nonWash','after'),$closingRow],
-                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),...$manualAt('washed','before'),$movement('Reject transferred to High Ash',-$reject,-$rejectValue,'outflow','Google Sheets'),$availableRow,$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...$manualAt('washed','after'),$closingRow],
-                'highAsh' => [$openingRow,...$manualAt('highAsh','before'),$movement('Reject received from Wash',$reject,$rejectValue,'receipt','Google Sheets'),$availableRow,...$manualAt('highAsh','after'),$closingRow],
+                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),...$manualAt('washed','before'),$movement('Reject removed from Wash — quantity only',-$reject,0.0,'outflow','Google Sheets'),$availableRow,$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...$manualAt('washed','after'),$closingRow],
+                'highAsh' => [$openingRow,...$manualAt('highAsh','before'),$movement('Reject received from Wash — quantity only',$reject,0.0,'receipt','Google Sheets'),$availableRow,...$manualAt('highAsh','after'),$closingRow],
                 'port' => [$openingRow,$movement('Received from BUA to Port',$buaArrivedPort,$transitBuaPortValue,'receipt','Google Sheets'),$movement('Received from Washing Plant to Port',$wpArrivedPort,$transitWpPortValue,'receipt','Google Sheets'),$movement('Add cost — hauling routes + COGP BP PORT',0,$costs['port'],'cost','D365 GL'),...$manualAt('port','before'),$availableRow,...($shippingRows['port'] ?? [$movement('Barging',-$barging,-$bargingValue,'outflow','Google Sheets')]),...$manualAt('port','after'),$closingRow],
                 'transitBuaWp' => [$openingRow,$movement('Loaded at BUA',$buaLoadedWp,$buaLoadedWp*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaWp','before'),$availableRow,$movement('Arrived at Washing Plant',-$buaArrivedWp,-$buaWpArrivalValue,'outflow','Google Sheets'),...$manualAt('transitBuaWp','after'),$closingRow],
                 'transitBuaPort' => [$openingRow,$movement('Loaded at BUA',$buaLoadedPort,$buaLoadedPort*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaPort','before'),$availableRow,$movement('Arrived at BP PORT',-$buaArrivedPort,-$transitBuaPortValue,'outflow','Google Sheets'),...$manualAt('transitBuaPort','after'),$closingRow],

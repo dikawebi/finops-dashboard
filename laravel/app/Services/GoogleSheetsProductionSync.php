@@ -841,6 +841,7 @@ class GoogleSheetsProductionSync
             'portWpRouteCostUSD'=>['port','WP route incremental cost'], 'portLoadingCostUSD'=>['port','Loading BLC / port handling'],
             'ispTransportCostUSD'=>['isp','Port to ISP transhipment cost'], 'portSellingCostUSD'=>['port','Selling cost Port to Taboneo'],
             'ispSellingCostUSD'=>['isp','Selling cost ISP to Taboneo'], 'ispRentUSD'=>['isp','ISP Rent total — allocation pool'],
+            'ispBalanceCostPerMT'=>['isp','Ending balance cost / MT'],
         ];
         $sourceRows = [];
         foreach ($definitions as $key=>[$area,$label]) $sourceRows[$key] = $row($area, $label);
@@ -861,7 +862,10 @@ class GoogleSheetsProductionSync
             $month = (int) substr($period, 5, 2);
             $column = $month + 1; // January is column C in WA COGP-COGS.
             $payload = ['openingBalances'=>$openingBalances];
-            foreach ($sourceRows as $key=>$sourceRow) $payload[$key] = $this->number($sourceRow[$column] ?? null) ?? 0.0;
+            foreach ($sourceRows as $key=>$sourceRow) {
+                $value = $this->number($sourceRow[$column] ?? null);
+                $payload[$key] = $key === 'ispBalanceCostPerMT' ? $value : ($value ?? 0.0);
+            }
             $payload['waCostBreakdown'] = $this->parseInternalWaCostBreakdown($dbRows, $period, $payload);
             $signal = ['coalGetting','buaToWP','buaToPort','wpToPort','portToIsp','portSales','ispSales','miningCostUSD','washActivityCostUSD','portLoadingCostUSD','overheadPoolUSD'];
             if (!array_filter($signal, static fn (string $key): bool => abs((float) $payload[$key]) > 1e-9)) continue;

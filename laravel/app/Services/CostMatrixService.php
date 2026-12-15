@@ -44,7 +44,7 @@ class CostMatrixService
         $periods = $this->periods($period, $mode);
         $rows = $this->emptyRows();
         $glEntries = \Illuminate\Support\Facades\DB::table('gl_entries')->whereIn('period', $periods)
-            ->where('period', '>=', '2026-09')->where('source_type', 'd365')->get([
+            ->where('period', '>=', '2026-10')->where('source_type', 'd365')->get([
             'period','main_account','account_name','source_type','amount_reporting','valuation_to','costing_to',
             'activity','location','department','group_activity',
         ]);
@@ -375,7 +375,7 @@ class CostMatrixService
 
     private function historicalEntries(array $periods, array $monthsWithGl): array
     {
-        if (!$periods || count(array_filter($periods, static fn (string $month): bool => $month < '2026-09')) === 0) return [];
+        if (!$periods || count(array_filter($periods, static fn (string $month): bool => $month < '2026-10')) === 0) return [];
         $path = base_path('../data_snapshot/extracted/cost_report_history.json');
         if (!is_file($path)) return [];
         $source = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
@@ -385,7 +385,7 @@ class CostMatrixService
         $adjustments = is_file($adjustmentPath) ? (json_decode(file_get_contents($adjustmentPath), true, 512, JSON_THROW_ON_ERROR)['periods'] ?? []) : [];
         $entries = [];
         foreach ($periods as $month) {
-            if (isset($monthsWithGl[$month]) || $month >= '2026-09') continue;
+            if (isset($monthsWithGl[$month]) || $month >= '2026-10') continue;
             foreach (($source['periods'][$month]['entries'] ?? []) as $entry) $entries[] = $entry + ['period' => $month];
             foreach ($capitalization[$month] ?? [] as $entry) $entries[] = $entry + ['period' => $month];
             foreach ($adjustments[$month] ?? [] as $entry) $entries[] = $entry + ['period' => $month];
@@ -403,23 +403,23 @@ class CostMatrixService
         $historyFile = base_path('../data_snapshot/extracted/automatic_accrual_history.json');
         $historyData = is_file($historyFile) ? (json_decode(file_get_contents($historyFile), true, 512, JSON_THROW_ON_ERROR)['periods'] ?? []) : [];
         $dbHistory = AccrualHistory::whereIn('period', $periods)->get()->keyBy('period');
-        // Pre-September periods use the approved historical baseline. Live
-        // Sheets accruals and metric-derived rent accruals apply from September.
+        // Periods before October use the approved historical baseline. Live
+        // Sheets accruals and metric-derived rent accruals apply from October.
         $liveAccruals = DB::table('db_accrual_items')->whereIn('period', $periods)
-            ->where('period', '>=', '2026-09')->get()->groupBy('period');
+            ->where('period', '>=', '2026-10')->get()->groupBy('period');
         foreach ($periods as $month) {
             // The selected report range is authoritative for live periods, but
             // historical months must not be rebuilt from today's Sheets data.
-            $monthLiveAccruals = $month >= '2026-09' ? $liveAccruals->get($month, collect()) : collect();
+            $monthLiveAccruals = $month >= '2026-10' ? $liveAccruals->get($month, collect()) : collect();
             if ($monthLiveAccruals->isNotEmpty()) {
                 $entries = array_merge($entries, $this->liveAutomaticAccrualEntries($month, $monthLiveAccruals));
                 continue;
             }
 
             // Older periods can use saved DB payloads or historical snapshots.
-            // JSON snapshots remain limited to periods before September 2026.
-            $savedHistory = $month < '2026-09' ? $dbHistory->get($month)?->payload : null;
-            $snapshot = $savedHistory ?? ($month < '2026-09' ? ($historyData[$month] ?? []) : []);
+            // JSON snapshots remain limited to periods before October 2026.
+            $savedHistory = $month < '2026-10' ? $dbHistory->get($month)?->payload : null;
+            $snapshot = $savedHistory ?? ($month < '2026-10' ? ($historyData[$month] ?? []) : []);
             foreach ((array) $snapshot as $row) $entries[] = $row + [
                 'period' => $month, 'account_code' => $row['code'] ?? null, 'amount_usd' => $row['amount'] ?? 0,
                 'source' => $savedHistory !== null ? 'database_history' : 'historical_snapshot',
@@ -500,7 +500,7 @@ class CostMatrixService
         // The GL voucher is authoritative once an automatic live accrual is
         // posted. Match each expense row once; cent-level rounding is allowed.
         $eligible = array_values(array_filter($entries, static fn (array $entry): bool =>
-            (string) ($entry['period'] ?? '') >= '2026-09'
+            (string) ($entry['period'] ?? '') >= '2026-10'
             && in_array($entry['source'] ?? '', ['live_sheet','live_metric','database_history'], true)
             && trim((string) ($entry['account_code'] ?? $entry['code'] ?? '')) !== ''
             && (float) ($entry['amount_usd'] ?? $entry['amount'] ?? 0) != 0.0
@@ -564,7 +564,7 @@ class CostMatrixService
 
     private function sourceFilePeriods(string $relativePath, array $periods, array $monthsWithGl): array
     {
-        $eligible = array_values(array_filter($periods, static fn (string $month): bool => $month < '2026-09' && !isset($monthsWithGl[$month])));
+        $eligible = array_values(array_filter($periods, static fn (string $month): bool => $month < '2026-10' && !isset($monthsWithGl[$month])));
         if (!$eligible) return [];
         $path = base_path($relativePath);
         if (!is_file($path)) return [];

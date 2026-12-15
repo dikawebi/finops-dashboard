@@ -48,7 +48,7 @@ class EquipmentCostService
         $yearStart = substr($period, 0, 4).'-01-01';
         $from = $mode === 'ytd' ? $yearStart : $start;
         $d365From = max($from, '2026-10-01');
-        $d365InventoryRows = $livePeriod ? DB::table('d365_typed_records')->where('entity_key', 'inventory_movement_entries')->where('company', 'bp')->whereBetween('transaction_date', [$d365From, $end])->where('is_posted', true)->get(['transaction_date', 'asset', 'item_number', 'cost_amount', 'quantity', 'dimensions', 'payload']) : collect();
+        $d365InventoryRows = $livePeriod ? DB::table('d365_typed_records')->where('entity_key', 'inventory_movement_entries')->where('company', 'bp')->whereBetween('transaction_date', [$d365From, $end])->where('is_posted', true)->get(['source_key', 'transaction_date', 'asset', 'item_number', 'journal_number', 'description', 'cost_amount', 'quantity', 'dimensions', 'payload']) : collect();
         $d365InventoryCount = $livePeriod ? $d365InventoryRows->count() : null;
 
         $inventoryByActivity = $inventoryByUnit = $fuelLitres = [];
@@ -159,6 +159,7 @@ class EquipmentCostService
         $d365MappedByDimension = 0;
         $d365UnmappedCount = 0;
         $d365UnmappedCost = 0.0;
+        $d365UnmappedRows = [];
         if ($livePeriod && $d365InventoryCount > 0) {
             $dimensionNames = $this->d365ActivityNames();
             $itemCatalog = $this->d365ItemGroups($d365InventoryRows->pluck('item_number')->all());
@@ -241,7 +242,22 @@ class EquipmentCostService
                 elseif ($mappingMethod === 'activity_crosswalk') $d365ActivityStats[$activityKey]['mappedByCrosswalk']++;
                 elseif ($mappingMethod === 'd365_activity_dimension') $d365ActivityStats[$activityKey]['mappedByDimension']++;
                 else $d365ActivityStats[$activityKey]['unmapped']++;
-                if ($mappingMethod === 'unmapped') $d365UnmappedCost += $cost;
+                if ($mappingMethod === 'unmapped') {
+                    $d365UnmappedCost += $cost;
+                    $d365UnmappedRows[] = [
+                        'date'=>$date,
+                        'asset'=>$unit !== '' ? $unit : null,
+                        'itemNumber'=>$itemNumber !== '' ? $itemNumber : null,
+                        'itemGroup'=>$itemGroup,
+                        'journalNumber'=>$d365Row->journal_number ?: ($payload['JournalNumber'] ?? $payload['JournalNum'] ?? null),
+                        'description'=>$d365Row->description ?: ($payload['Description'] ?? null),
+                        'activityCode'=>$activityCode,
+                        'activityDescription'=>$activityDescription,
+                        'quantity'=>$quantity,
+                        'costUSD'=>$cost,
+                        'sourceKey'=>$d365Row->source_key,
+                    ];
+                }
             }
             $d365MappingRows = array_values($d365ActivityStats);
             usort($d365MappingRows, fn (array $a, array $b): int => $b['transactionCount'] <=> $a['transactionCount']);
@@ -312,6 +328,7 @@ class EquipmentCostService
             'productionCount' => $productionCount,
             'activityMappings' => $d365MappingRows,
             'unmapped' => ['transactionCount'=>$d365UnmappedCount, 'costAmount'=>$d365UnmappedCost],
+            'unmappedTransactions' => $d365UnmappedRows,
             'fuelRate' => ['period'=>$period,'usdPerLitre'=>$sheetFuelPrices[$period] ?? null,'source'=>isset($sheetFuelPrices[$period]) ? 'Google Sheets · DB' : 'Unavailable','rateAvailableRows'=>$fuelRowsWithRate,'formula'=>'Fuel estimate = quantity (L) × monthly fuel price (USD/L); actual expense remains reversed D365 CostAmount'],
             'sources' => ['inventory'=>$livePeriod ? ['available'=>$d365InventoryCount > 0,'source'=>'D365 Inventory Movement Journal Entries (Posted)','transactionCount'=>$d365InventoryCount,'activityMappingAvailable'=>($d365MappedBySheetHeader + $d365MappedByProduction + $d365MappedByCrosswalk + $d365MappedByDimension) > 0,'mappedBySheetHeader'=>$d365MappedBySheetHeader,'mappedByProduction'=>$d365MappedByProduction,'mappedByCrosswalk'=>$d365MappedByCrosswalk,'mappedByDimension'=>$d365MappedByDimension,'unmappedCount'=>$d365UnmappedCount,'currencyCodeAvailable'=>false] : ['available'=>$inventoryAvailable,'path'=>$inventoryAvailable ? basename($inventoryPath) : null], 'production'=>'Google Sheets · Inhouse Mining', 'employeeAndFuel'=>['source'=>'Google Sheets · DB','available'=>$dbPeriodAvailable,'year'=>$dbYear]],
             'notes' => array_values(array_filter([

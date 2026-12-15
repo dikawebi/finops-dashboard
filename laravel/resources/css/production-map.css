@@ -95,16 +95,16 @@
 .production-geography .production-port-heading{display:block;padding:7px 9px;color:#f4cb80;font-size:11px;text-align:center;border-bottom:1px solid #ffffff25}
 .production-geography .production-port-routes .overview-route{position:static;width:auto;transform:none;border:0;border-radius:0;box-shadow:none;background:transparent}
 .production-geography .production-port-routes .overview-route+ .overview-route{border-top:1px solid #ffffff25}
-.production-transit-marker{position:absolute;z-index:2;top:82%;left:53%;display:block;max-width:132px;padding:5px 8px;border:1px solid #ffffff85;border-radius:7px;background:#15222cf2;color:#fff;box-shadow:0 2px 7px #0006;pointer-events:none;font-size:10px;line-height:1.2;text-align:center}
-.production-transit-marker.transitKunz{top:73%;left:73%}
-.production-transit-marker.transitDirectPort{top:67%;left:86%}
+.production-transit-marker{position:absolute;z-index:2;top:82%;left:53%;display:block;width:max-content;min-width:112px;max-width:148px;padding:7px 10px;border:1px solid #ffffff85;border-radius:8px;background:#15222cf2;color:#fff;box-shadow:0 3px 9px #0006;pointer-events:none;font-size:10px;line-height:1.25;text-align:center}
+.production-transit-marker.transitKunz{top:72%;left:72%}
+.production-transit-marker.transitDirectPort{top:72%;left:85%}
 .production-transit-marker b,.production-transit-marker small{display:block}
-.production-transit-marker b{font-size:9px;white-space:nowrap}
-.production-transit-marker small{margin-top:2px;color:#f4cb80;font-size:8px;white-space:nowrap}
+.production-transit-marker b{font-size:10px;line-height:1.25;white-space:nowrap}
+.production-transit-marker small{margin-top:3px;color:#f4cb80;font-size:9px;line-height:1.25;white-space:normal}
 .production-transit-marker.is-pending small{color:#d9e3ec}
 .production-transit-marker.empty{opacity:.58}
-@media(max-width:900px){.production-transit-marker{top:82%;left:50%;max-width:112px;padding:4px 5px;font-size:8px}.production-transit-marker.transitKunz{top:73%;left:72%}.production-transit-marker.transitDirectPort{top:65%;left:88%}.production-transit-marker b{font-size:8px}.production-transit-marker small{font-size:7px}}
-@media(max-width:520px){.production-transit-marker{max-width:90px;padding:3px 4px}.production-transit-marker.transitKunz{left:80%}.production-transit-marker.transitDirectPort{left:88%}.production-transit-marker small{white-space:normal}}
+@media(max-width:900px){.production-transit-marker{top:82%;left:50%;min-width:102px;max-width:122px;padding:5px 7px;font-size:9px}.production-transit-marker.transitKunz{top:72%;left:72%}.production-transit-marker.transitDirectPort{top:72%;left:85%}.production-transit-marker b{font-size:9px}.production-transit-marker small{font-size:8px}}
+@media(max-width:520px){.production-transit-marker{min-width:88px;max-width:104px;padding:4px 5px}.production-transit-marker.transitKunz{left:75%}.production-transit-marker.transitDirectPort{left:84%}.production-transit-marker small{white-space:normal}}
 .production-shipping-legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;border-top:1px solid #ffffff20;background:#202b32;color:#dbe6ed;font-size:11px;line-height:1.35}
 .production-shipping-legend span{display:flex;align-items:center;gap:7px;min-width:0}
 .production-shipping-legend i{flex:0 0 18px;height:0;border-top:3px dashed #75e7ff}
@@ -151,8 +151,9 @@
     .production-geography [data-overview-card="BP Port"]{--mobile-map-x:35%;--mobile-map-y:78%}
     .production-geography [data-overview-card="ISP"]{--mobile-map-x:73%;--mobile-map-y:64%}
     .production-geography .overview-detail-card[data-overview-card="Mother Vessel"]{--mobile-map-x:96%;--mobile-map-y:77%;transform:translate(-100%,-50%)}
-    .production-geography .production-transit-marker{top:89%;left:55%}
-    .production-geography .production-transit-marker.transitKunz{top:68%;left:73%}
+    .production-geography .production-transit-marker{top:87%;left:53%}
+    .production-geography .production-transit-marker.transitKunz{top:71%;left:72%}
+    .production-geography .production-transit-marker.transitDirectPort{top:75%;left:84%}
     .production-geography .production-map-heading{left:10px;top:7px;max-width:calc(100% - 20px);font-size:9px}
     .production-geography .production-map-heading small{display:none}
     .production-geography .production-shipping text{display:none}
