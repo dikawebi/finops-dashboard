@@ -51,33 +51,16 @@ class FinancialStatementService
             'comparativeYear'=>(int) ($baselineModel->comparative_year ?? $baselineModel->year - 1),
             'sections'=>$baselineModel->sections ?? [],
             'accounts'=>$baselineModel->accounts ?? [],
+            'policy'=>$baselineModel->policy ?? [],
         ];
         if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) || $period < sprintf('%04d-01', $baseline['year'])) {
             throw new InvalidArgumentException("Financial Statement is available from {$baseline['year']}-01.");
         }
 
-        $septemberGlCutover = $period >= '2026-09'
-            && DB::table('gl_entries')->where('period', '2026-09')->where('source_type', 'd365')->exists();
-        if ($septemberGlCutover && $baseline['glStartPeriod'] > '2026-09') {
-            $baseline['basePeriod'] = '2026-08';
-            $baseline['glStartPeriod'] = '2026-09';
-            foreach ($baseline['sections']['profitLoss'] as &$line) {
-                if (($line['kind'] ?? '') === 'heading') continue;
-                $line['baselineYTD'] = array_sum(array_map(
-                    'floatval',
-                    array_filter($line['months'] ?? [], static fn ($value, $month): bool => $month <= '2026-08' && $value !== null, ARRAY_FILTER_USE_BOTH)
-                ));
-            }
-            unset($line);
-            foreach ($baseline['sections']['balanceSheet'] as &$line) {
-                if (($line['kind'] ?? '') !== 'heading') $line['baselineYTD'] = (float) ($line['months']['2026-08'] ?? 0);
-            }
-            unset($line);
-            foreach ($baseline['accounts'] as &$account) {
-                $account['baselineClosingUSD'] = (float) ($account['monthlyClosing']['2026-08'] ?? 0);
-            }
-            unset($account);
-        }
+        // September remains the approved historical baseline, matching localhost:3000.
+        // D365 GL movements begin in October even when September GL rows are present.
+        $baseline['basePeriod'] = '2026-09';
+        $baseline['glStartPeriod'] = '2026-10';
 
         $mappings = FinancialAccountMapping::orderBy('account_code')->get()->keyBy('account_code')
             ->map(static fn (FinancialAccountMapping $item): array => [
@@ -96,28 +79,29 @@ class FinancialStatementService
         foreach ($baseline['accounts'] as $account) $accounts[(string) $account['code']] = $account;
         $unmappedAccounts = [];
 
-        // Reclassify the September YTD baseline per the account-level reference.
-        // Historical monthly columns intentionally keep their original classification.
+        // January–September uses the approved baseline and frozen account-mapping
+        // reference. D365 account mappings apply to imported movements from October.
         $profitLoss = $baseline['sections']['profitLoss'] ?? [];
         $plBase = [];
         foreach ($profitLoss as $line) if (($line['kind'] ?? '') !== 'heading') $plBase[$line['id']] = (float) ($line['baselineYTD'] ?? 0);
         $mappedBase = [];
-        if (!$septemberGlCutover) {
-            foreach ($mappings as $mapping) {
-                $sourceId = $this->lineIdForLabel($profitLoss, (string) ($mapping['sourceLabel'] ?? ''));
-                if ($sourceId !== null) $mappedBase[$sourceId] = 0.0;
-            }
-            foreach ($mappings as $code => $mapping) {
-                $rowId = (string) ($mapping['rowId'] ?? '');
-                if (preg_match('/^[3-9]/', (string) $code) && array_key_exists($rowId, $plBase) && $mapping['referenceSep'] !== null) {
-                    $mappedBase[$rowId] = ($mappedBase[$rowId] ?? 0.0) + (float) $mapping['referenceSep'];
-                }
-            }
-            $plBaseAdjust = [];
-            foreach ($mappedBase as $id => $value) $plBaseAdjust[$id] = $value - ($plBase[$id] ?? 0.0);
-            $this->applySums($plBaseAdjust, self::PL_SUMS);
-            foreach ($plBaseAdjust as $id => $value) $plBase[$id] = ($plBase[$id] ?? 0.0) + $value;
+        foreach ($mappings as $mapping) {
+            $sourceId = $this->lineIdForLabel($profitLoss, (string) ($mapping['sourceLabel'] ?? ''));
+            if ($sourceId !== null) $mappedBase[$sourceId] = 0.0;
         }
+        foreach ($mappings as $code => $mapping) {
+            $rowId = (string) ($mapping['rowId'] ?? '');
+            if (preg_match('/^[3-9]/', (string) $code) && array_key_exists($rowId, $plBase) && $mapping['referenceSep'] !== null) {
+                $mappedBase[$rowId] = ($mappedBase[$rowId] ?? 0.0) + (float) $mapping['referenceSep'];
+            }
+        }
+        $mappingReference = is_array($baseline['policy'])
+            ? ($baseline['policy']['profitLossMappingReference'] ?? [])
+            : [];
+        $plBaseAdjust = [];
+        foreach ($mappedBase as $id => $value) $plBaseAdjust[$id] = $value - (float) ($mappingReference[$id] ?? $plBase[$id] ?? 0.0);
+        $this->applySums($plBaseAdjust, self::PL_SUMS);
+        foreach ($plBaseAdjust as $id => $value) $plBase[$id] = ($plBase[$id] ?? 0.0) + $value;
 
         // Reclassify baseline balance-sheet accounts with the same debit/credit
         // presentation sign rules used for subsequent GL movements.

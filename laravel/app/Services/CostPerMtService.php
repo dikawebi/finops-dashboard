@@ -34,7 +34,7 @@ class CostPerMtService
         $matrix = $this->costs->build($period, $mode, true, $reportType);
         $periods = $this->periods($period, $mode);
         $syncedGlPeriods = array_fill_keys($matrix['d365Periods'] ?? [], true);
-        $missingCostPeriods = array_values(array_filter($periods, static fn (string $month): bool => $month >= '2026-09' && !isset($syncedGlPeriods[$month])));
+        $missingCostPeriods = array_values(array_filter($periods, static fn (string $month): bool => $month >= '2026-10' && !isset($syncedGlPeriods[$month])));
         $incompleteCost = $missingCostPeriods !== [];
         $metrics = MonthlyMetric::whereIn('period', $periods)->get()->groupBy('metric_key');
         $volume = function (string $key) use ($metrics, $periods): array {
@@ -99,14 +99,17 @@ class CostPerMtService
         $inventory = $this->internalWa->build($period, 'mtd');
         $inventoryStages = collect($inventory['stages'] ?? [])->keyBy('id');
         $definitions = [['Mining','bua'],['Washing Plant','washed'],['BP PORT & Jetty','port'],['ISP','kunz']];
-        $stages = $inventory['available'] ? array_map(static function (array $definition) use ($inventoryStages): array {
+        $stages = $inventory['available'] ? array_map(static function (array $definition) use ($inventoryStages, $inventory): array {
             [$label,$id] = $definition;
             $stock = $inventoryStages->get($id);
             $total = $stock === null ? null : (float) ($stock['availableValueUSD'] ?? 0);
             $quantity = $stock === null ? null : (float) ($stock['availableQtyMT'] ?? 0);
             $addedCost = $stock === null ? 0.0 : (float) ($stock['addedCostUSD'] ?? 0);
+            $reportedRate = $id === 'kunz' ? ($inventory['ispReportedCostPerMT'] ?? null) : null;
             return ['stage'=>$label,'valuationCost'=>$total === null ? null : $total - $addedCost,'operatingCost'=>$total === null ? null : $addedCost,
-                'totalCost'=>$total,'metricTons'=>$quantity,'costPerMT'=>$quantity > 0 ? (float) ($stock['movingAverageRateUSD'] ?? ($total / $quantity)) : null,'costPerTotalMT'=>null];
+                'totalCost'=>$total,'metricTons'=>$quantity,
+                'costPerMT'=>$id === 'kunz' ? ($reportedRate === null ? null : (float) $reportedRate) : ($quantity > 0 ? (float) ($stock['movingAverageRateUSD'] ?? ($total / $quantity)) : null),
+                'costPerMTSource'=>$id === 'kunz' ? ($inventory['ispReportedCostSource'] ?? 'WA COGP-COGS!107:107') : 'WA COGP-COGS weighted-average','costPerTotalMT'=>null];
         }, $definitions) : array_map(static fn (array $definition): array => [
             'stage'=>$definition[0],'valuationCost'=>null,'operatingCost'=>null,'totalCost'=>null,'metricTons'=>null,'costPerMT'=>null,'costPerTotalMT'=>null,
         ], $definitions);

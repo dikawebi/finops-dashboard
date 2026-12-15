@@ -43,7 +43,7 @@
         "kind": "detail",
         "sourceLine": 7,
         "comparative": -7447254,
-        "baselineYTD": -7993609,
+        "baselineYTD": -8055684,
         "months": {
           "2026-01": 0,
           "2026-02": -3307343,
@@ -53,7 +53,7 @@
           "2026-06": 0,
           "2026-07": -2687429,
           "2026-08": 0,
-          "2026-09": 0
+          "2026-09": -62075
         }
       },
       {
@@ -62,7 +62,7 @@
         "kind": "total",
         "sourceLine": 8,
         "comparative": 5010143,
-        "baselineYTD": 8774120,
+        "baselineYTD": 8712045,
         "months": {
           "2026-01": 0,
           "2026-02": 4241099,
@@ -72,7 +72,7 @@
           "2026-06": 0,
           "2026-07": 2475874,
           "2026-08": 0,
-          "2026-09": 0
+          "2026-09": -62075
         }
       },
       {
@@ -81,7 +81,7 @@
         "kind": "detail",
         "sourceLine": 9,
         "comparative": -1486588,
-        "baselineYTD": -2474311,
+        "baselineYTD": -2546434,
         "months": {
           "2026-01": -107575,
           "2026-02": -710435,
@@ -119,7 +119,7 @@
         "kind": "detail",
         "sourceLine": 11,
         "comparative": -6040574,
-        "baselineYTD": -7308676,
+        "baselineYTD": -7063302,
         "months": {
           "2026-01": -882399,
           "2026-02": -640852,
@@ -129,7 +129,7 @@
           "2026-06": -904928,
           "2026-07": -915298,
           "2026-08": -990824,
-          "2026-09": -1055652
+          "2026-09": -882402
         }
       },
       {
@@ -138,7 +138,7 @@
         "kind": "total",
         "sourceLine": 12,
         "comparative": -4076790,
-        "baselineYTD": -3138586,
+        "baselineYTD": -3027410,
         "months": {
           "2026-01": -989974,
           "2026-02": 1870772,
@@ -146,9 +146,9 @@
           "2026-04": -776442,
           "2026-05": -930233,
           "2026-06": -1140893,
-          "2026-07": 503952,
+          "2026-07": 503951,
           "2026-08": -1191677,
-          "2026-09": -1135524
+          "2026-09": -1024349
         }
       },
       {
@@ -157,7 +157,7 @@
         "kind": "detail",
         "sourceLine": 13,
         "comparative": -38671,
-        "baselineYTD": 47004,
+        "baselineYTD": 11755,
         "months": {
           "2026-01": 4583.77,
           "2026-02": 4491,
@@ -167,7 +167,7 @@
           "2026-06": 2642,
           "2026-07": 822,
           "2026-08": 3003,
-          "2026-09": 4688
+          "2026-09": -30561
         }
       },
       {
@@ -176,7 +176,7 @@
         "kind": "detail",
         "sourceLine": 14,
         "comparative": -5479780,
-        "baselineYTD": -834464,
+        "baselineYTD": -1530076,
         "months": {
           "2026-01": -153846.37,
           "2026-02": -152564,
@@ -186,7 +186,7 @@
           "2026-06": -13356,
           "2026-07": -28190,
           "2026-08": -1481,
-          "2026-09": -19395
+          "2026-09": -715007
         }
       },
       {
@@ -195,7 +195,7 @@
         "kind": "detail",
         "sourceLine": 15,
         "comparative": -289373,
-        "baselineYTD": 432461,
+        "baselineYTD": 435991,
         "months": {
           "2026-01": 51588.58,
           "2026-02": 20366,
@@ -205,7 +205,7 @@
           "2026-06": 138562,
           "2026-07": 30481,
           "2026-08": 30931,
-          "2026-09": -7014
+          "2026-09": -3484
         }
       },
       {
@@ -214,7 +214,7 @@
         "kind": "detail",
         "sourceLine": 16,
         "comparative": 99327,
-        "baselineYTD": 130216,
+        "baselineYTD": 487437,
         "months": {
           "2026-01": 6874.56,
           "2026-02": -2390,
@@ -224,7 +224,7 @@
           "2026-06": -4253,
           "2026-07": 9235,
           "2026-08": -29138,
-          "2026-09": 4665
+          "2026-09": 361886
         }
       },
       {
@@ -233,7 +233,7 @@
         "kind": "total",
         "sourceLine": 17,
         "comparative": -9785287,
-        "baselineYTD": -3363368,
+        "baselineYTD": -3622303,
         "months": {
           "2026-01": -1080774,
           "2026-02": 1740675,
@@ -243,7 +243,7 @@
           "2026-06": -1017299,
           "2026-07": 516299,
           "2026-08": -1188362,
-          "2026-09": -1152580
+          "2026-09": -1411514
         }
       },
       {
@@ -271,7 +271,7 @@
         "kind": "total",
         "sourceLine": 19,
         "comparative": -9785287,
-        "baselineYTD": -3363368,
+        "baselineYTD": -3622303,
         "months": {
           "2026-01": -1080774,
           "2026-02": 1740675,
@@ -281,7 +281,7 @@
           "2026-06": -1017299,
           "2026-07": 516299,
           "2026-08": -1188362,
-          "2026-09": -1152580
+          "2026-09": -1411514
         }
       }
     ],
@@ -8140,5 +8140,18 @@
     }
   ],
   "cashFlowEnabled": false,
-  "policy": "Historical statement values are preserved. Raw monthly GL after September is added once; no inventory or balancing entries are invented."
+  "policy": {
+    "statementPolicy": "Historical statement values are preserved. Raw monthly GL after September is added once; no inventory or balancing entries are invented.",
+    "profitLossMappingReference": {
+      "coalSales": 16767729,
+      "generalAdmin": -7606099,
+      "costOfCoalSold": -7993609,
+      "sellingExpense": -2176887,
+      "royaltyCoalSales": -2129719,
+      "financeIncome": 47003,
+      "financeCost": -834464,
+      "unrealisedFX": 130216,
+      "realisedFX": 432461
+    }
+  }
 }

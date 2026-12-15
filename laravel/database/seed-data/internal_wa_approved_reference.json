@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "source": "Approved localhost:3000 Internal WA reference · November 2026",
+  "description": "Approved internal WA correction. Raw Google Sheets sync remains unchanged.",
+  "periods": {
+    "2026-11": {
+      "washActivityCostUSD": 178265
+    }
+  },
+  "statedClosing": {
+    "2026-11": {
+      "bua": { "qtyMT": 56896.7, "valueUSD": 5163233 },
+      "washed": { "qtyMT": 49929.8, "valueUSD": 4632231 },
+      "port": { "qtyMT": 134913.7, "valueUSD": 16302284 },
+      "kunz": { "qtyMT": 23476.1, "valueUSD": 3222060 }
+    }
+  }
+}

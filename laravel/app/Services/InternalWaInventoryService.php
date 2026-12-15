@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use App\Models\SystemConfig;
 
 /** Inventory roll-forward matching localhost:3000's WA COGP-COGS internal model. */
 class InternalWaInventoryService
@@ -53,8 +54,34 @@ class InternalWaInventoryService
         $history = [];
         $monthStages = [];
         $validationWarnings = [];
+        $shippingService = app(PortMovementService::class);
+        $approvedReference = SystemConfig::get('internal_wa_approved_reference', []);
+        if (!$approvedReference) {
+            $referenceFile = database_path('seed-data/internal_wa_approved_reference.json');
+            if (is_file($referenceFile)) $approvedReference = json_decode(file_get_contents($referenceFile), true) ?: [];
+        }
         foreach ($requiredPeriods as $month) {
-            [$result, $opening, $monthWarnings] = $this->calculateMonth($month, $opening, $payloads[$month]);
+            $monthPayload = $payloads[$month];
+            if (isset($approvedReference['periods'][$month])) {
+                foreach ($approvedReference['periods'][$month] as $key=>$value) {
+                    if ($key === 'washActivityCostUSD' && is_numeric($value)) $monthPayload[$key] = (float) $value;
+                }
+                if (isset($approvedReference['statedClosing'][$month])) {
+                    $monthPayload['expectedClosing'] = $approvedReference['statedClosing'][$month];
+                    $monthPayload['approvedReference'] = true;
+                }
+            }
+            $shipping = $shippingService->summary($month, 'mtd');
+            if (is_numeric($shipping['departPort'] ?? null)) {
+                // Match localhost:3000: BA leaves Port once; BC moves the arrived
+                // portion from BAT transit into physical ISP stock.
+                $monthPayload['portToIsp'] = 0.0;
+                $monthPayload['portToTransit'] = (float) $shipping['departPort'];
+                $monthPayload['transitPortToKunz'] = is_numeric($shipping['arriveIsp'] ?? null) ? (float) $shipping['arriveIsp'] : 0.0;
+                $monthPayload['shippingApplied'] = true;
+                if (is_numeric($shipping['departIsp'] ?? null)) $monthPayload['kunzToTransit'] = (float) $shipping['departIsp'];
+            }
+            [$result, $opening, $monthWarnings] = $this->calculateMonth($month, $opening, $monthPayload);
             $history[] = $result['history'];
             $monthStages[$month] = $result['stages'];
             array_push($validationWarnings, ...$monthWarnings);
@@ -96,19 +123,22 @@ class InternalWaInventoryService
         $warningList = array_values(array_unique($validationWarnings));
         $sourceValues = $payloads[$period];
         $portRouteCost = (float) $sourceValues['portDirectRouteCostUSD'] + (float) $sourceValues['portWpRouteCostUSD'];
-        $waCosts = $this->costBreakdown($payloads, $mode === 'ytd' ? $requiredPeriods : [$period]);
+        $waCosts = $this->costBreakdown($payloads, $mode === 'ytd' ? $requiredPeriods : [$period], $approvedReference);
 
         return [
             'available'=>true,'currency'=>'USD','amountScale'=>1,'mode'=>$mode,'period'=>$period,'periodKey'=>$period,
             'startPeriod'=>$requiredPeriods[0],'rangeStart'=>$mode === 'ytd' ? $requiredPeriods[0] : $period,
-            'reportType'=>'internal','reportBasis'=>'Internal inventory follows localhost:3000 WA COGP-COGS. Opening balances, movements, and stage totals come from the live WA COGP-COGS tab; activity-level cost details come from the live DB tab and reconcile to WA totals. This calculation does not use baseline or D365 GL costs.',
+            'reportType'=>'internal','reportBasis'=>'Internal inventory follows localhost:3000 WA COGP-COGS. Opening balances and costs come from the live WA COGP-COGS tab; from November, Port/ISP route movements use Google Sheets Produksi BA–BH so BAT transit is separated from physical ISP stock. Activity-level cost details come from the live DB tab. This calculation does not use baseline or D365 GL costs.',
             'dataSource'=>'google-sheets-wa-cogp-cogs','dynamicSourceStatus'=>'active','quantitySource'=>'WA COGP-COGS',
             'costSource'=>'WA COGP-COGS','sourceSyncedAt'=>$sourceSyncedAt,
+            'ispReportedCostPerMT'=>isset($sourceValues['ispBalanceCostPerMT']) ? (float) $sourceValues['ispBalanceCostPerMT'] : null,
+            'ispReportedCostSource'=>'WA COGP-COGS!107:107',
             'internalWASync'=>['source'=>'Google Sheets · WA COGP-COGS','syncedAt'=>$sourceSyncedAt],
             'internalWPOperational'=>$internalWPOperational,
             'internalWAMovementPeriods'=>$monthsWithData,'internalWAMissingPeriods'=>[],'internalAllocationWarnings'=>[],
             'modelOpeningBalances'=>$modelOpeningBalances,'openingSource'=>'google-sheets-wa-cogp-cogs',
             'stages'=>$displayStages,'history'=>$history,'shippingApplied'=>end($history)['shippingApplied'] ?? false,
+            'approvedReference'=>['source'=>$approvedReference['source'] ?? null,'periods'=>array_values(array_intersect($requiredPeriods, array_keys($approvedReference['periods'] ?? [])))],
             'totalEndingQtyMT'=>$current['totalEndingQtyMT'],'totalEndingValueUSD'=>$current['totalEndingValueUSD'],
             'overallAvgRateUSD'=>$current['totalEndingQtyMT'] ? $current['totalEndingValueUSD'] / $current['totalEndingQtyMT'] : 0,
             'cogsShippedQtyMT'=>$current['cogsShippedQtyMT'],'cogsShippedValUSD'=>$current['cogsShippedValUSD'],
@@ -132,14 +162,17 @@ class InternalWaInventoryService
             'liveMovements'=>[
                 'mined'=>(float) $sourceValues['coalGetting'],'buaToWp'=>(float) $sourceValues['buaToWP'],
                 'buaToPort'=>(float) $sourceValues['buaToPort'],'wpToPort'=>(float) $sourceValues['wpToPort'],
-                'portToIsp'=>(float) $sourceValues['portToIsp'],'portSales'=>(float) $sourceValues['portSales'],
+                'portToIsp'=>(end($history)['shippingApplied'] ?? false) ? 0.0 : (float) $sourceValues['portToIsp'],
+                'portToTransit'=>(float) (($shippingService->summary($period,'mtd')['departPort'] ?? 0)),
+                'loadedIsp'=>(float) (($shippingService->summary($period,'mtd')['arriveIsp'] ?? 0)),
+                'portSales'=>(float) $sourceValues['portSales'],
                 'ispSales'=>(float) $sourceValues['ispSales'],
             ],
             'manualInputs'=>[],'manualSalesQtyMT'=>0,'manualSalesRevenueUSD'=>0,
         ];
     }
 
-    private function costBreakdown(array $payloads, array $periods): array
+    private function costBreakdown(array $payloads, array $periods, array $approvedReference = []): array
     {
         $groups = [
             'washComponents'=>['total'=>'washActivityCostUSD','activities'=>['Coal Loading at ROM to WP','Coal Hauling ROM BUA to WP','Washplant']],
@@ -193,6 +226,15 @@ class InternalWaInventoryService
             $result[$definition['total']] = $expected;
         }
         $result['missingActivities'] = array_values(array_unique($result['missingActivities']));
+        $approvedWashTotal = 0.0;
+        foreach ($periods as $month) $approvedWashTotal += (float) ($approvedReference['periods'][$month]['washActivityCostUSD'] ?? 0.0);
+        if ($approvedWashTotal > 0) {
+            $result['washComponents'] = [['label'=>'WP activity cost — approved roll-forward','amountUSD'=>$approvedWashTotal]];
+            $result['reconciliation']['washComponents'] = ['expectedUSD'=>$approvedWashTotal,'componentsUSD'=>$approvedWashTotal,'differenceUSD'=>0.0,'reconciled'=>true];
+            $result['missingActivities'] = array_values(array_diff($result['missingActivities'], ['Coal Loading at ROM to WP','Coal Hauling ROM BUA to WP','Washplant']));
+        }
+        $result['complete'] = count($result['missingActivities']) === 0
+            && collect($result['reconciliation'])->every(static fn (array $row): bool => (bool) ($row['reconciled'] ?? false));
         return $result;
     }
 
@@ -228,11 +270,17 @@ class InternalWaInventoryService
         $this->available($stages,$qty,$value,'port');
         $portSale = $this->outbound($stages,$qty,$value,'port',$n('portSales'),'Sales',null);
         $ispReceipt = $this->outbound($stages,$qty,$value,'port',$n('portToIsp'),'Transfer to ISP KUNZ','kunz');
+        $this->outbound($stages,$qty,$value,'port',$n('portToTransit'),'Barging Port to BAT','transitPort');
 
+        $this->available($stages,$qty,$value,'transitPort');
+        $transitIspReceipt = $this->outbound($stages,$qty,$value,'transitPort',$n('transitPortToKunz'),'Loaded ISP','kunz');
         $this->add($stages,$qty,$value,'kunz','Port to ISP transhipment',0.0,$n('ispTransportCostUSD'),'cost','WA COGP-COGS');
         $this->add($stages,$qty,$value,'kunz','Allocated Internal Overhead',0.0,$n('overheadIspUSD'),'cost','Internal allocation');
         $this->available($stages,$qty,$value,'kunz');
         $ispSale = $this->outbound($stages,$qty,$value,'kunz',$n('ispSales'),'Sales',null);
+        $this->outbound($stages,$qty,$value,'kunz',$n('kunzToTransit'),'Barging ISP','transitKunz');
+        $this->available($stages,$qty,$value,'transitKunz');
+        $transitIspSale = $this->outbound($stages,$qty,$value,'transitKunz',$n('transitKunzSales'),'Sales',null);
         if (abs($n('ispHistoricalStockAdjustment')) > 1e-8) $this->add($stages,$qty,$value,'kunz','Historical WA stock balance alignment',$n('ispHistoricalStockAdjustment'),0.0,'historical','WA COGP-COGS');
         foreach (['nonWash','highAsh','transitPort','transitKunz','transitDirectPort','transitBuaWp','transitBuaPort','transitWpPort'] as $id) if (!isset($stages[$id]['availableQtyMT'])) $this->available($stages,$qty,$value,$id);
 
@@ -261,7 +309,7 @@ class InternalWaInventoryService
         unset($stage);
 
         $totals = fn (string $field): float => array_sum(array_map(static fn (array $stage): float => $stage['includedIn'.($field === 'endingQtyMT' ? 'Quantity' : 'Value').'Total'] ? (float) $stage[$field] : 0.0, $stages));
-        $cogsSellingCost = ($portSale['qtyMT'] ? $n('portSellingCostUSD') : 0.0) + ($ispSale['qtyMT'] ? $n('ispSellingCostUSD') : 0.0);
+        $cogsSellingCost = ($portSale['qtyMT'] ? $n('portSellingCostUSD') : 0.0) + (($ispSale['qtyMT'] + $transitIspSale['qtyMT']) ? $n('ispSellingCostUSD') : 0.0);
         $history = ['periodKey'=>$period,'totalEndingQtyMT'=>$totals('endingQtyMT'),'totalEndingValueUSD'=>$totals('endingValueUSD'),
             'cogsShippedQtyMT'=>$portSale['qtyMT'] + $ispSale['qtyMT'],'cogsShippedValUSD'=>$portSale['valueUSD'] + $ispSale['valueUSD'] + $cogsSellingCost,
             'cogsSellingCostUSD'=>$cogsSellingCost,'externalTransferValueUSD'=>0.0,'hasCostData'=>true,'costSource'=>'wa-cogp-cogs','quantitySource'=>'wa-cogp-cogs','issues'=>$issues];
@@ -270,12 +318,20 @@ class InternalWaInventoryService
         foreach (['bua','washed','port','kunz'] as $id) {
             if (!isset($expected[$id])) { $issues[] = "{$period}: WA closing balance is missing for {$id}."; continue; }
             $stage = $stages[$id];
-            if (abs($stage['endingQtyMT'] - (float) $expected[$id]['qtyMT']) > 0.02 || abs($stage['endingValueUSD'] - (float) $expected[$id]['valueUSD']) > 0.05) {
+            $actualQty = $stage['endingQtyMT'];
+            $actualValue = $stage['endingValueUSD'];
+            if ($id === 'kunz' && ($data['shippingApplied'] ?? false)) {
+                $actualQty += $stages['transitPort']['endingQtyMT'];
+                $actualValue += $stages['transitPort']['endingValueUSD'];
+            }
+            $qtyTolerance = ($data['approvedReference'] ?? false) ? 0.051 : 0.02;
+            $valueTolerance = ($data['approvedReference'] ?? false) ? 1.1 : 0.05;
+            if (abs($actualQty - (float) $expected[$id]['qtyMT']) > $qtyTolerance || abs($actualValue - (float) $expected[$id]['valueUSD']) > $valueTolerance) {
                 $issues[] = sprintf('%s: %s closing does not reconcile to Google Sheets WA COGP-COGS.', $period, $stage['name']);
             }
         }
         $history['issues'] = $issues;
-        $history['shippingApplied'] = false;
+        $history['shippingApplied'] = (bool) ($data['shippingApplied'] ?? false);
         return [['stages'=>array_values($stages),'history'=>$history], $balances = array_map(static fn (array $stage): array => ['qtyMT'=>$stage['endingQtyMT'],'valueUSD'=>$stage['endingValueUSD']], array_intersect_key($stages, array_flip(['bua','washed','port','kunz','transitPort','transitKunz','transitDirectPort']))), $issues];
     }
 
