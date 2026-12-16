@@ -262,10 +262,16 @@ class FinancialStatementService
         foreach ($baseline['accounts'] as $account) {
             $code = (string) $account['code'];
             $movement = (float) ($movementByAccount[$code] ?? 0);
+            $monthlyClosing = $account['monthlyClosing'] ?? [];
+            $isHistoricalBaselinePeriod = $period <= $baseline['basePeriod']
+                && array_key_exists($period, $monthlyClosing);
+            $closing = $isHistoricalBaselinePeriod
+                ? (float) $monthlyClosing[$period]
+                : (float) ($account['baselineClosingUSD'] ?? 0) + $movement;
             $accountBalances[] = [
                 'code'=>$code,'name'=>$account['name'],'mapping'=>$account['sourceMapping'] ?? null,
                 'baseUSD'=>(float) ($account['baselineClosingUSD'] ?? 0),'glMovementUSD'=>$movement,
-                'closingUSD'=>(float) ($account['baselineClosingUSD'] ?? 0) + $movement,
+                'closingUSD'=>$closing,
             ];
         }
 

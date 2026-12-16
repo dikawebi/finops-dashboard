@@ -54,7 +54,7 @@
       "rowId": "loansCurrent",
       "sourceLabel": "LOANS PAYABLE CURRENT",
       "referenceSep": -3000000,
-      "referenceOct": -6232200
+      "referenceOct": -6247535
     },
     "1202010": {
       "name": "Loan Related Party- IMR Metallurgical Resources AG",
@@ -105,6 +105,13 @@
       "referenceSep": 0,
       "referenceOct": 0
     },
+    "1202120": {
+      "name": "Loan Related Parties Non Current - PT Fortune Indonesia",
+      "rowId": "loansNonCurrent",
+      "sourceLabel": "LOANS PAYABLE NON CURRENT",
+      "referenceSep": null,
+      "referenceOct": 0
+    },
     "1203000": {
       "name": "Loan Third Party Non Current",
       "rowId": "loansNonCurrent",
@@ -124,7 +131,7 @@
       "rowId": "financeLeaseNonCurrent",
       "sourceLabel": "FINANCE LEASE LIABILITIES, NON-CURRENT PORTION",
       "referenceSep": -20140,
-      "referenceOct": 0
+      "referenceOct": 20140
     },
     "1400010": {
       "name": "Deferred Tax Liabilities",
@@ -138,7 +145,7 @@
       "rowId": "tradePayables",
       "sourceLabel": "ACCOUNTS PAYABLE",
       "referenceSep": -4723659,
-      "referenceOct": -4340919
+      "referenceOct": -6171265
     },
     "1512001": {
       "name": "Accounts Payable- IMR Metallurgical Resources AG",
@@ -166,14 +173,14 @@
       "rowId": "tradePayables",
       "sourceLabel": "ACCOUNTS PAYABLE",
       "referenceSep": -3361193,
-      "referenceOct": -3356230
+      "referenceOct": -3318046
     },
     "1512005": {
       "name": "Accounts Payable-PT IMR Anugrah Greens",
       "rowId": "tradePayables",
       "sourceLabel": "ACCOUNTS PAYABLE",
       "referenceSep": -468115,
-      "referenceOct": -875298
+      "referenceOct": -866067
     },
     "1512006": {
       "name": "Accounts Payable-PT IMR Arc Steel",
@@ -194,14 +201,14 @@
       "rowId": "tradePayables",
       "sourceLabel": "ACCOUNTS PAYABLE",
       "referenceSep": 97,
-      "referenceOct": 0
+      "referenceOct": -97
     },
     "1513000": {
       "name": "Account Payable Non Trade",
       "rowId": "tradePayables",
       "sourceLabel": "ACCOUNTS PAYABLE",
       "referenceSep": -4180691,
-      "referenceOct": -2402848
+      "referenceOct": -183688
     },
     "1513020": {
       "name": "Payable Employee",
@@ -327,7 +334,7 @@
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -33480,
-      "referenceOct": -35357
+      "referenceOct": -35095
     },
     "1520004": {
       "name": "Tax Payable PPH 22",
@@ -341,28 +348,28 @@
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -11622,
-      "referenceOct": -11276
+      "referenceOct": -8596
     },
     "1520006": {
       "name": "Tax Payable PPH 4 (2)",
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -3673,
-      "referenceOct": -696
+      "referenceOct": -478
     },
     "1520007": {
       "name": "Tax Payable PPH 15",
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -2268,
-      "referenceOct": -104
+      "referenceOct": 12
     },
     "1520008": {
       "name": "Tax Payable PPH 26",
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -610232,
-      "referenceOct": -590378
+      "referenceOct": -800208
     },
     "1520009": {
       "name": "Tax Payable PPH 25",
@@ -383,28 +390,35 @@
       "rowId": "taxesPayable",
       "sourceLabel": "TAXES PAYABLE",
       "referenceSep": -20631,
-      "referenceOct": -20631
+      "referenceOct": 0
+    },
+    "1520012": {
+      "name": "Royalty Payable",
+      "rowId": "taxesPayable",
+      "sourceLabel": "TAXES PAYABLE",
+      "referenceSep": null,
+      "referenceOct": 0
     },
     "1530001": {
       "name": "Provision Employee Benefit",
       "rowId": "employeeBenefits",
       "sourceLabel": "EMPLOYEE BENEFIT OBLIGATIONS",
       "referenceSep": -688418,
-      "referenceOct": -711981
+      "referenceOct": -695464
     },
     "1530002": {
       "name": "Provision for Reclamation and Mine Closure",
       "rowId": "reclamationProvision",
       "sourceLabel": "PROVISION FOR RECLAMATION AND MINE CLOSURE",
       "referenceSep": -4900975,
-      "referenceOct": -4988727
+      "referenceOct": -5072116
     },
     "1530003": {
       "name": "Accrued Expense",
       "rowId": "accruedExpenses",
       "sourceLabel": "ACCRUED EXPENSES",
       "referenceSep": -9931100,
-      "referenceOct": -11762042
+      "referenceOct": -11781024
     },
     "1530004": {
       "name": "Functional Currency Impact",
@@ -418,7 +432,7 @@
       "rowId": "advancesCustomer",
       "sourceLabel": "ADVANCES FROM CUSTOMER",
       "referenceSep": -3902860,
-      "referenceOct": -3902860
+      "referenceOct": -4662912
     },
     "1530006": {
       "name": "Accrued Interest Loan",
@@ -453,14 +467,14 @@
       "rowId": "accruedExpenses",
       "sourceLabel": "ACCRUED EXPENSES",
       "referenceSep": -25224,
-      "referenceOct": -41682
+      "referenceOct": -41818
     },
     "1601001": {
       "name": "Loan Bank Shinhan Current",
       "rowId": "loansCurrent",
       "sourceLabel": "LOANS PAYABLE CURRENT",
       "referenceSep": -2841419,
-      "referenceOct": -2813327
+      "referenceOct": -2805556
     },
     "1602010": {
       "name": "Loan Related Party- IMR Metallurgical Resources AG",
@@ -523,14 +537,14 @@
       "rowId": "financeLeaseCurrent",
       "sourceLabel": "FINANCE LEASE LIABILITIES, CURRENT PORTION",
       "referenceSep": -39569,
-      "referenceOct": -37064
+      "referenceOct": -33932
     },
     "1800010": {
       "name": "Derivative Financial Liability – CCC",
       "rowId": "derivativeLiability",
       "sourceLabel": "Derivative Financial Liabilities",
       "referenceSep": -3240,
-      "referenceOct": 0
+      "referenceOct": -33982
     },
     "2110010": {
       "name": "Land",
@@ -705,7 +719,7 @@
       "rowId": "explorationAssets",
       "sourceLabel": "EXPLORATION AND EVALUATION ASSETS",
       "referenceSep": -2751794,
-      "referenceOct": -2842418
+      "referenceOct": -2842826
     },
     "2130010": {
       "name": "Right of Use Assets of Motor Vehicle",
@@ -726,7 +740,7 @@
       "rowId": "miningProperties",
       "sourceLabel": "MINING PROPERTIES",
       "referenceSep": 52533478,
-      "referenceOct": 52533478
+      "referenceOct": 52642751
     },
     "2140020": {
       "name": "Land Compensation",
@@ -761,14 +775,14 @@
       "rowId": "miningProperties",
       "sourceLabel": "MINING PROPERTIES",
       "referenceSep": -897589,
-      "referenceOct": -945270
+      "referenceOct": -913877
     },
     "2150020": {
       "name": "Accumulated Amortization Land Compensation",
       "rowId": "fixedAssets",
       "sourceLabel": "FIXED ASSETS",
       "referenceSep": -22407,
-      "referenceOct": -23094
+      "referenceOct": -22632
     },
     "2150030": {
       "name": "Acc Dep-Asset Retirement Obligation",
@@ -796,7 +810,7 @@
       "rowId": "fixedAssets",
       "sourceLabel": "FIXED ASSETS",
       "referenceSep": -215308,
-      "referenceOct": -220692
+      "referenceOct": -220746
     },
     "2190000": {
       "name": "Asset Under Construction",
@@ -810,14 +824,14 @@
       "rowId": "inventories",
       "sourceLabel": "INVENTORIES",
       "referenceSep": 3330213,
-      "referenceOct": 4030038
+      "referenceOct": 3837577
     },
     "2210071": {
       "name": "Inventory Coal Wash Plant",
       "rowId": "inventories",
       "sourceLabel": "INVENTORIES",
       "referenceSep": 2441205,
-      "referenceOct": 2262791
+      "referenceOct": 1687795
     },
     "2210072": {
       "name": "Inventory Coal ISP Road",
@@ -831,7 +845,7 @@
       "rowId": "inventories",
       "sourceLabel": "INVENTORIES",
       "referenceSep": 9312633,
-      "referenceOct": 12666136
+      "referenceOct": 13260453
     },
     "2210074": {
       "name": "Inventory Coal ISP MGM",
@@ -845,7 +859,7 @@
       "rowId": "inventories",
       "sourceLabel": "INVENTORIES",
       "referenceSep": 103560,
-      "referenceOct": 103560
+      "referenceOct": 105351
     },
     "2210080": {
       "name": "Coal in Transit - COGM",
@@ -873,7 +887,7 @@
       "rowId": "inventories",
       "sourceLabel": "INVENTORIES",
       "referenceSep": -10614,
-      "referenceOct": 70559
+      "referenceOct": 144906
     },
     "2210102": {
       "name": "Inventory Sparepart",
@@ -943,7 +957,7 @@
       "rowId": "tradeReceivables",
       "sourceLabel": "TRADE AND OTHER RECEIVABLES",
       "referenceSep": 1276647,
-      "referenceOct": 1405734
+      "referenceOct": 1407140
     },
     "2220600": {
       "name": "Accrued Receivable",
@@ -1038,17 +1052,17 @@
     },
     "2230200": {
       "name": "Prepaid forward points",
-      "rowId": "advances",
-      "sourceLabel": "ADVANCES",
+      "rowId": "prepayments",
+      "sourceLabel": "PREPAYMENTS",
       "referenceSep": -40946,
-      "referenceOct": -61870
+      "referenceOct": -20924
     },
     "2240010": {
       "name": "Defered tax assets",
       "rowId": "deferredTaxAsset",
       "sourceLabel": "DEFERED TAX ASSET",
       "referenceSep": 2708900,
-      "referenceOct": 2708900
+      "referenceOct": 2760423
     },
     "2310010": {
       "name": "Petty Cash-Surabaya",
@@ -1083,7 +1097,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 3261,
-      "referenceOct": 3641
+      "referenceOct": 3553
     },
     "2320011": {
       "name": "Bank MANDIRI (USD)",
@@ -1097,7 +1111,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 359,
-      "referenceOct": 141
+      "referenceOct": 77
     },
     "2320013": {
       "name": "Bank BOI (USD)",
@@ -1118,7 +1132,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 306,
-      "referenceOct": 305
+      "referenceOct": 287
     },
     "2320016": {
       "name": "Bank BNI 46 (USD)",
@@ -1146,7 +1160,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 989,
-      "referenceOct": 988
+      "referenceOct": 626
     },
     "2320028": {
       "name": "Bank BNI 502555556-2 USD",
@@ -1156,7 +1170,7 @@
       "referenceOct": 1771
     },
     "2320029": {
-      "name": "Bank BNI 502555557-3 USD - DHE SDA",
+      "name": "Bank BNI 502555557-3 USD - DHE SDA",
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 531,
@@ -1167,14 +1181,14 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 983,
-      "referenceOct": 1587
+      "referenceOct": 1298
     },
     "2320033": {
       "name": "Bank BNI 2550502555 - IDR",
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 178565,
-      "referenceOct": 307645
+      "referenceOct": 226161
     },
     "2320034": {
       "name": "Bank BNI 2660602668 - USD",
@@ -1202,7 +1216,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 35948,
-      "referenceOct": 74151
+      "referenceOct": 65890
     },
     "2320038": {
       "name": "Bank Mandiri 1220022366689 - USD-DHE-SDA",
@@ -1223,7 +1237,7 @@
       "rowId": "cashInBanks",
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 2807,
-      "referenceOct": 2778
+      "referenceOct": 2749
     },
     "2320041": {
       "name": "Bank Mandiri 1220015543641 (USD)",
@@ -1231,6 +1245,13 @@
       "sourceLabel": "CASH IN BANKS",
       "referenceSep": 0,
       "referenceOct": 2995
+    },
+    "2320042": {
+      "name": "Bank Mandiri 1190099119008 (IDR)",
+      "rowId": "cashInBanks",
+      "sourceLabel": "CASH IN BANKS",
+      "referenceSep": null,
+      "referenceOct": 0
     },
     "2433010": {
       "name": "Deposits (IDR)",
@@ -1265,7 +1286,7 @@
       "rowId": "prepaidTaxes",
       "sourceLabel": "PREPAID TAXES",
       "referenceSep": 1880244,
-      "referenceOct": 2034562
+      "referenceOct": 2014998
     },
     "2443020": {
       "name": "Value Added Tax In Calculated Receivable",
@@ -1279,14 +1300,14 @@
       "rowId": "prepaidTaxes",
       "sourceLabel": "PREPAID TAXES",
       "referenceSep": 136088,
-      "referenceOct": 136991
+      "referenceOct": 903
     },
     "2443040": {
       "name": "Prepaid Income Tax 23",
       "rowId": "prepaidTaxes",
       "sourceLabel": "PREPAID TAXES",
       "referenceSep": 7391,
-      "referenceOct": 7391
+      "referenceOct": 0
     },
     "2443050": {
       "name": "Prepaid Income Tax 25",
@@ -1307,7 +1328,7 @@
       "rowId": "prepaidTaxes",
       "sourceLabel": "PREPAID TAXES",
       "referenceSep": 229682,
-      "referenceOct": 229682
+      "referenceOct": 711089
     },
     "2443080": {
       "name": "Income Tax Refund 2021",
@@ -1328,7 +1349,7 @@
       "rowId": "derivativeAsset",
       "sourceLabel": "Derivative Financial Asset",
       "referenceSep": 9873,
-      "referenceOct": 105649
+      "referenceOct": 95805
     },
     "3000010": {
       "name": "Coal Sales Export Coking Coal",
@@ -1384,7 +1405,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": 13100724,
-      "referenceOct": 15802109
+      "referenceOct": 14557993
     },
     "4000020": {
       "name": "COGM - Wash Plant",
@@ -1426,7 +1447,7 @@
       "rowId": "costOfCoalSold",
       "sourceLabel": "COST OF COAL SOLD",
       "referenceSep": -7993609,
-      "referenceOct": -7993609
+      "referenceOct": -8055684
     },
     "4100020": {
       "name": "Cost of Good Sold - Non Coking Coal Export",
@@ -1482,7 +1503,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -28906,
-      "referenceOct": -29258
+      "referenceOct": -352
     },
     "5000056": {
       "name": "Medical",
@@ -1569,7 +1590,7 @@
       "referenceOct": -908238
     },
     "5000109": {
-      "name": "Land And Road Rent",
+      "name": "Land And Road Rent",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -100818,
@@ -1629,21 +1650,21 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -7161868,
-      "referenceOct": -8666128
+      "referenceOct": -7515868
     },
     "5000405": {
       "name": "Coal Getting",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -250840,
-      "referenceOct": -290431
+      "referenceOct": -291695
     },
     "5000406": {
       "name": "Coal Hauling pit to BUA/stockpile",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -41112,
-      "referenceOct": -49090
+      "referenceOct": -54598
     },
     "5000407": {
       "name": "Coal Hauling BUA to WP",
@@ -1657,14 +1678,14 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -631692,
-      "referenceOct": -687140
+      "referenceOct": -722781
     },
     "5000409": {
       "name": "Coal hauling BUA to Port",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -1090545,
-      "referenceOct": -1378737
+      "referenceOct": -1378950
     },
     "5000410": {
       "name": "Road Maintenance",
@@ -1699,7 +1720,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -6730111,
-      "referenceOct": -8414547
+      "referenceOct": -8297574
     },
     "5000602": {
       "name": "Explosive & Accessories",
@@ -1748,7 +1769,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -218332,
-      "referenceOct": -218332
+      "referenceOct": -198758
     },
     "5000801": {
       "name": "Repair & Maintenance-Service",
@@ -1762,14 +1783,14 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -312709,
-      "referenceOct": -366335
+      "referenceOct": -366329
     },
     "5000803": {
       "name": "Repair & Maintenance-Oil & Lubricants",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -58155,
-      "referenceOct": -71290
+      "referenceOct": -71432
     },
     "5000804": {
       "name": "Repair & Maintenance-Tyre & Accessories",
@@ -1888,7 +1909,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -610012,
-      "referenceOct": -700636
+      "referenceOct": -701044
     },
     "5000913": {
       "name": "Amortization of Right of Use Assets-Vehicle",
@@ -1902,21 +1923,21 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -50939,
-      "referenceOct": -56323
+      "referenceOct": -56377
     },
     "5000915": {
       "name": "Amortization Mining Properties",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -360179,
-      "referenceOct": -407860
+      "referenceOct": -376467
     },
     "5000916": {
       "name": "Amortization Land Compensation",
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -5345,
-      "referenceOct": -6032
+      "referenceOct": -5570
     },
     "5000917": {
       "name": "Amortization of Asset Retirement Obligation",
@@ -1993,7 +2014,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": -18254,
-      "referenceOct": -21060
+      "referenceOct": 72796
     },
     "5001403": {
       "name": "Postage & Courier",
@@ -2154,7 +2175,7 @@
       "rowId": "generalAdmin",
       "sourceLabel": "General & Admin Expense",
       "referenceSep": 54941,
-      "referenceOct": 74107
+      "referenceOct": 93273
     },
     "6000001": {
       "name": "Advertaising and Promotion",
@@ -2224,7 +2245,7 @@
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": -6957,
-      "referenceOct": -7106
+      "referenceOct": -6906
     },
     "7001002": {
       "name": "Interest Expense Loan",
@@ -2287,28 +2308,28 @@
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": -415328,
-      "referenceOct": -415328
+      "referenceOct": -1259830
     },
     "7001013": {
       "name": "Interest Expense Bank - CCC",
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": -1057,
-      "referenceOct": -3145
+      "referenceOct": -3438
     },
     "7002001": {
       "name": "Forex (Gain)/Losses Unrealised",
       "rowId": "unrealisedFX",
       "sourceLabel": "UNREALISED FX",
       "referenceSep": 130216,
-      "referenceOct": 170539
+      "referenceOct": 527760
     },
     "7002002": {
       "name": "Forex (Gain)/Losses Realised",
       "rowId": "realisedFX",
       "sourceLabel": "REALISED FX",
       "referenceSep": 432461,
-      "referenceOct": 439089
+      "referenceOct": 442619
     },
     "7003001": {
       "name": "(Gain) & Loss-Asset",
@@ -2322,14 +2343,14 @@
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": 6633,
-      "referenceOct": 105649
+      "referenceOct": 99016
     },
     "7004001": {
       "name": "Provision",
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": -59502,
-      "referenceOct": -156790
+      "referenceOct": -240179
     },
     "7004002": {
       "name": "Inventory Adjustment",
@@ -2343,14 +2364,14 @@
       "rowId": "financeIncome",
       "sourceLabel": "FINANCE INCOME",
       "referenceSep": 11444,
-      "referenceOct": 11444
+      "referenceOct": -22521
     },
     "7006002": {
       "name": "Forward point expense / OCI",
       "rowId": "financeIncome",
       "sourceLabel": "FINANCE INCOME",
       "referenceSep": 6238,
-      "referenceOct": 12430
+      "referenceOct": 11146
     },
     "7007001": {
       "name": "Other income",
@@ -2371,14 +2392,14 @@
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": 25335,
-      "referenceOct": 25335
+      "referenceOct": 68676
     },
     "8000003": {
       "name": "Other Tax Expense",
       "rowId": "financeCost",
       "sourceLabel": "FINANCE COST AND INTEREST ON LOANS",
       "referenceSep": -250729,
-      "referenceOct": -250729
+      "referenceOct": -55065
     },
     "9999998": {
       "name": "Inventory Movement",
