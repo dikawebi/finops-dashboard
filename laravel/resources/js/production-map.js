@@ -1,34 +1,6 @@
 import '../css/production-map.css';
+import { routeRateStats } from './overview-route-rates';
 // Geographic presentation only: quantities and costs are supplied by the overview.
-function routeStats(summary, activity, months, selectedEntity = null) {
-    const entities = selectedEntity ? [selectedEntity] : ['HRS', 'BP', 'SMA'];
-    const costRows = summary?.rows || [];
-    const volumeRows = summary?.entityVolumes || [];
-    let totalCost = 0, totalVolume = 0;
-    for (const month of months) for (const entity of entities) {
-        const costs = costRows.filter(row => row.activity === activity && row.entity === entity);
-        const volumes = volumeRows.filter(row => row.activity === activity && row.entity === entity);
-        if (volumes.length > 1) return { rate:null, volume:null };
-        const costValues = costs.map(row => row.months?.[month]);
-        const costValue = costs.length && costValues.every(value => value != null && Number.isFinite(Number(value)))
-            ? costValues.reduce((sum, value) => sum + Number(value), 0)
-            : null;
-        const volumeValue = volumes.length ? volumes[0].months?.[month] : null;
-        const cost = costValue == null ? null : Number(costValue);
-        const volume = volumeValue == null ? null : Number(volumeValue);
-        if ((cost !== null && !Number.isFinite(cost)) || (volume !== null && !Number.isFinite(volume))) return { rate:null, volume:null };
-        if (volume === null) {
-            if (cost !== null && Math.abs(cost) > 0.000001) return { rate:null, volume:null };
-            continue;
-        }
-        if (volume < 0 || (volume === 0 && cost !== null && Math.abs(cost) > 0.000001)) return { rate:null, volume:null };
-        if (volume === 0) continue;
-        if (cost === null) return { rate:null, volume:null };
-        totalCost += cost;
-        totalVolume += volume;
-    }
-    return { rate:totalVolume > 0 ? totalCost / totalVolume : null, volume:totalVolume > 0 ? totalVolume : null };
-}
 
 function comparisonMonths(selectedPeriod, selectedMode) {
     return selectedMode === 'ytd'
@@ -163,21 +135,21 @@ export function mountProductionMap(panel, options) {
     ['buaPort', 'wpPort'].forEach(key => portRoutes.append(routes.querySelector(`[data-overview-route="${key}"]`)));
     routes.append(portRoutes);
     const routeMetrics = {
-        buaWp: ['haulingBuaWp', 'Coal Hauling ROM BUA to WP'],
-        buaPort: ['haulingBuaPort', 'Coal Hauling ROM BUA to Port'],
-        wpPort: ['haulingWpPort', 'Coal Hauling WP to Port'],
+        buaWp: ['haulingBuaWp'],
+        buaPort: ['haulingBuaPort'],
+        wpPort: ['haulingWpPort'],
     };
-    const validatedRouteRate = (summary, activity, selectedPeriod, selectedMode, expectedVolume) => {
-        const stats = routeStats(summary, activity, comparisonMonths(selectedPeriod, selectedMode));
+    const validatedRouteRate = (summary, routeKey, selectedPeriod, selectedMode, expectedVolume) => {
+        const stats = routeRateStats(summary, routeKey, comparisonMonths(selectedPeriod, selectedMode));
         return stats.rate === null || expectedVolume == null || Math.abs(stats.volume - Number(expectedVolume)) >= 0.5 ? null : stats.rate;
     };
-    for (const [key, [metricKey, activity]] of Object.entries(routeMetrics)) {
+    for (const [key, [metricKey]] of Object.entries(routeMetrics)) {
         const route = routes.querySelector(`[data-overview-route="${key}"]`);
         const currentVolume = options.dbMetrics?.[metricKey]?.value;
         const previousVolume = options.previousDbMetrics?.[metricKey]?.value;
-        const currentRate = validatedRouteRate(options.dbCostSummary, activity, options.period, options.mode, currentVolume);
+        const currentRate = validatedRouteRate(options.dbCostSummary, key, options.period, options.mode, currentVolume);
         const previousRate = options.previousPeriod
-            ? validatedRouteRate(options.previousDbCostSummary, activity, options.previousPeriod, options.mode, previousVolume)
+            ? validatedRouteRate(options.previousDbCostSummary, key, options.previousPeriod, options.mode, previousVolume)
             : null;
         const volumeDelta = comparisonMarkup('Route volume', currentVolume, previousVolume, 'MT');
         const rateDelta = comparisonMarkup('Route cost per MT', currentRate, previousRate, 'USD/MT');
@@ -437,10 +409,10 @@ function attachMapPopover(panel, map, options) {
         const costs = await costsPromise;
         const months = mode === 'ytd' ? Array.from({length:Number(period.slice(5))}, (_, index) => `${period.slice(0,4)}-${String(index+1).padStart(2,'0')}`) : [period];
         const rows = ['HRS','BP','SMA'].map(entity => {
-            const current = routeStats(costs, route[1], months, entity);
+            const current = routeRateStats(costs, item.dataset.overviewRoute, months, entity);
             return [entity, current.volume === null ? '—' : `${mt(current.volume)} · USD ${flowRate(current.rate)} / MT`];
         });
-        return {title, rows, note: `DB Google Sheets volume and cost by entity · ${mode.toUpperCase()} · USD/MT = synchronized entity cost ÷ synchronized entity volume.`};
+        return {title, rows, note: `Google Sheets DB Summary cost; hauling volume prefers Production sheet details and falls back to DB entity volume · ${mode.toUpperCase()} · USD/MT = loading + hauling cost ÷ hauling volume.`};
     };
     const close = () => {
         clearTimeout(timer);

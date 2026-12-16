@@ -1,5 +1,6 @@
 import './bootstrap';
 import { mountProductionMap } from './production-map';
+import { routeRateStats } from './overview-route-rates';
 import '../css/port-movement.css';
 
 const $ = selector => document.querySelector(selector);
@@ -234,8 +235,9 @@ async function overview(period, mode) {
     };
     const buaStock = aggregate(['bua']);
     const washStock = aggregate(['nonWash', 'washed', 'highAsh']);
-    const portStock = aggregate(['port', 'transitPort']);
-    const ispStock = aggregate(['kunz', 'transitKunz']);
+    // Location cards represent physical stock. Transit remains visible in its own map badge.
+    const portStock = aggregate(['port']);
+    const ispStock = aggregate(['kunz']);
     const amount = value => `USD ${number(value)}`;
     const stockLine = item => `${flowQty(item.qty)} MT${item.rate == null ? '' : ` · USD ${flowRate(item.rate)} / MT`}`;
     const stageStockLine = item => {
@@ -255,9 +257,23 @@ async function overview(period, mode) {
     const ispSales = ['kunz', 'transitKunz'].flatMap(id => stage(id)?.rows || []).filter(row => row.type === 'outflow' && row.source === 'sale');
     const salesQty = rows => Math.abs(rows.reduce((sum, row) => sum + Number(row.qtyMT || 0), 0));
     const shipping = inventory.shipping;
-    const soldQty = shipping ? shipping.sales : salesQty([...portSales, ...ispSales]);
-    const soldCost = Math.abs([...portSales, ...ispSales].reduce((sum, row) => sum + Number(row.valueUSD || 0), 0));
-    const previousSoldQty = previousInventory?.shipping ? previousInventory.shipping.sales : previousInventory?.stages ? salesQty(['port', 'transitPort', 'kunz', 'transitKunz'].flatMap(id => previousInventory.stages.find(item => item.id === id)?.rows || []).filter(row => row.type === 'outflow' && row.source === 'sale')) : null;
+    const allInventorySales = [...portSales, ...ispSales];
+    const legacySales = allInventorySales.filter(row => String(row.label || '').slice(0, 7) < '2026-11');
+    const legacySalesQty = salesQty(legacySales);
+    const movementSalesQty = shipping?.sales != null && Number.isFinite(Number(shipping.sales)) ? Number(shipping.sales) : null;
+    const soldQty = period < '2026-11' ? salesQty(allInventorySales) : mode === 'ytd' ? legacySalesQty + (movementSalesQty || 0) : movementSalesQty;
+    const soldCost = Math.abs(allInventorySales.reduce((sum, row) => sum + Number(row.valueUSD || 0), 0));
+    const salesValue = period < '2026-11' ? soldCost : mode === 'ytd' && legacySalesQty > 0 ? null : shipping?.revenue != null && Number.isFinite(Number(shipping.revenue)) ? Number(shipping.revenue) : null;
+    const salesRate = Number(soldQty) > 0 && salesValue != null ? salesValue / Number(soldQty) : null;
+    const stageMovementQty = (id, test) => (stage(id)?.rows || []).filter(test).reduce((sum, row) => sum + Number(row.qtyMT || 0), 0);
+    const externalWashFeed = Math.abs(stageMovementQty('nonWash', row => row.type === 'outflow' && String(row.label || '').includes('Washing Plant Feed')));
+    const externalWashReject = Math.abs(stageMovementQty('washed', row => row.type === 'outflow' && String(row.label || '').includes('Reject transferred to High Ash')));
+    const externalHighAshReceived = stageMovementQty('highAsh', row => row.type === 'receipt' && String(row.label || '').includes('Reject received from Wash'));
+    const externalCleanToPort = Math.abs(stageMovementQty('washed', row => row.type === 'outflow' && String(row.label || '').includes('Loaded to BP PORT')));
+    const previousSalesRows = previousInventory?.stages ? ['port', 'transitPort', 'kunz', 'transitKunz'].flatMap(id => previousInventory.stages.find(item => item.id === id)?.rows || []).filter(row => row.type === 'outflow' && row.source === 'sale') : [];
+    const previousLegacySalesQty = salesQty(previousSalesRows.filter(row => String(row.label || '').slice(0, 7) < '2026-11'));
+    const previousMovementSalesQty = previousInventory?.shipping?.sales != null && Number.isFinite(Number(previousInventory.shipping.sales)) ? Number(previousInventory.shipping.sales) : null;
+    const previousSoldQty = previousInventory?.periodKey >= '2026-11' && mode === 'ytd' ? previousLegacySalesQty + (previousMovementSalesQty || 0) : previousInventory?.periodKey >= '2026-11' ? previousMovementSalesQty : previousSalesRows.length ? salesQty(previousSalesRows) : null;
     const stockQty = (source, ids) => source?.stages ? source.stages.filter(item => ids.includes(item.id)).reduce((sum, item) => sum + Number(item.endingQtyMT || 0), 0) : null;
     const coalGetting = metricValue('coalGetting');
     const internalMiningRate = internalCostPerMt?.stages?.find(stage => stage.stage === 'Mining')?.costPerMT;
@@ -277,57 +293,34 @@ async function overview(period, mode) {
         const rate = data?.stages?.find(item => item.stage === name)?.costPerMT;
         return rate == null || !Number.isFinite(Number(rate)) ? null : Number(rate);
     };
+    const hasProductionStockFlow = Boolean(inventory.shippingApplied || Number(shipping?.departPort) || Number(shipping?.arriveIsp));
     const currentPeriodRates = {
         'Coal Mining': state.reportType === 'internal' ? stageRate(internalCostPerMt, 'Mining') : coalGetting > 0 ? Number(cost.grandTotal.costMining || 0) / coalGetting : null,
         'Washing Plant': state.reportType === 'internal' ? stageRate(internalCostPerMt, 'Washing Plant') : null,
-        'BP Port': state.reportType === 'internal' ? stageRate(internalCostPerMt, 'BP PORT & Jetty') : closingRate(inventory, ['port', 'transitPort']),
-        ISP: state.reportType === 'internal' ? stageRate(internalCostPerMt, 'ISP') : closingRate(inventory, ['kunz', 'transitKunz']),
+        'BP Port': state.reportType === 'internal' && !hasProductionStockFlow ? stageRate(internalCostPerMt, 'BP PORT & Jetty') : closingRate(inventory, ['port']),
+        ISP: state.reportType === 'internal' ? stageRate(internalCostPerMt, 'ISP') : closingRate(inventory, ['kunz']),
     };
     const priorCoal = previousProduction?.dbMetrics?.coalGetting?.value == null ? null : Number(previousProduction.dbMetrics.coalGetting.value);
     const previousPeriodRates = {
         'Coal Mining': state.reportType === 'internal' ? stageRate(previousInternalCostPerMt, 'Mining') : priorCoal > 0 ? Number(previousCostMatrix?.grandTotal?.costMining || 0) / priorCoal : null,
         'Washing Plant': state.reportType === 'internal' ? stageRate(previousInternalCostPerMt, 'Washing Plant') : null,
-        'BP Port': state.reportType === 'internal' ? stageRate(previousInternalCostPerMt, 'BP PORT & Jetty') : closingRate(previousInventory, ['port', 'transitPort']),
-        ISP: state.reportType === 'internal' ? stageRate(previousInternalCostPerMt, 'ISP') : closingRate(previousInventory, ['kunz', 'transitKunz']),
+        'BP Port': state.reportType === 'internal' && !previousInventory?.shippingApplied ? stageRate(previousInternalCostPerMt, 'BP PORT & Jetty') : closingRate(previousInventory, ['port']),
+        ISP: state.reportType === 'internal' ? stageRate(previousInternalCostPerMt, 'ISP') : closingRate(previousInventory, ['kunz']),
     };
     const periodComparison = previousPeriod ? { label: formatPeriod(previousPeriod), currentRates: currentPeriodRates, previousRates: previousPeriodRates } : null;
     const buaWp = metricValue('haulingBuaWp');
     const buaPort = metricValue('haulingBuaPort');
     const wpPort = metricValue('haulingWpPort');
-    const weightedRouteRate = (activity, expectedVolume) => {
+    const weightedRouteRate = (routeKey, expectedVolume) => {
         const months = mode === 'ytd' ? Array.from({ length: Number(period.slice(5, 7)) }, (_, index) => `${period.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`) : [period];
-        const entities = ['HRS', 'BP', 'SMA'];
-        const rows = dbCostSummary.rows || [];
-        const volumeRows = dbCostSummary.entityVolumes || [];
-        let totalCost = 0;
-        let totalVolume = 0;
-        for (const month of months) for (const entity of entities) {
-            const costs = rows.filter(row => row.activity === activity && row.entity === entity);
-            const volumes = volumeRows.filter(row => row.activity === activity && row.entity === entity);
-            if (volumes.length > 1) return { rate: null, note: `${entity} has duplicate route-volume rows in ${month}.` };
-            const volume = volumes[0]?.months?.[month];
-            const monthlyCosts = costs.map(row => row.months?.[month]);
-            const knownCost = monthlyCosts.filter(Number.isFinite).reduce((sum, value) => sum + value, 0);
-            if (!Number.isFinite(volume)) {
-                if (Math.abs(knownCost) > 0.000001) return { rate: null, note: `${entity} has route cost but no volume for ${month}.` };
-                continue;
-            }
-            if (volume < 0) return { rate: null, note: `${entity} has negative route volume for ${month}.` };
-            if (volume === 0) {
-                if (Math.abs(knownCost) > 0.000001) return { rate: null, note: `${entity} has cost but zero route volume for ${month}.` };
-                continue;
-            }
-            if (!costs.length || monthlyCosts.some(value => !Number.isFinite(value))) return { rate: null, note: `${entity} has positive volume but incomplete cost rows for ${month}.` };
-            totalCost += knownCost;
-            totalVolume += volume;
-        }
-        if (!(totalVolume > 0)) return { rate: null, note: 'No complete positive entity volume is available for this route.' };
-        if (expectedVolume == null || Math.abs(totalVolume - Number(expectedVolume)) >= 0.5) return { rate: null, note: `Entity volume ${flowQty(totalVolume)} MT does not reconcile to route production ${flowQty(expectedVolume)} MT (tolerance < 0.5 MT).` };
-        return { rate: totalCost / totalVolume, note: `Weighted rate: total HRS, BP, and SMA cost USD ${number(totalCost)} ÷ reconciled route volume ${flowQty(totalVolume)} MT.` };
+        const stats = routeRateStats(dbCostSummary, routeKey, months);
+        if (stats.rate == null) return stats;
+        if (expectedVolume == null || Math.abs(stats.volume - Number(expectedVolume)) >= 0.5) return { ...stats, rate: null, note: `Entity volume ${flowQty(stats.volume)} MT does not reconcile to route production ${flowQty(expectedVolume)} MT (tolerance < 0.5 MT).` };
+        return { ...stats, note: `Loading + hauling cost USD ${number(stats.cost)} ÷ reconciled hauling volume ${flowQty(stats.volume)} MT.` };
     };
-    const buaWpRate = weightedRouteRate('Coal Hauling ROM BUA to WP', buaWp);
-    const buaPortRate = weightedRouteRate('Coal Hauling ROM BUA to Port', buaPort);
-    const wpPortRate = weightedRouteRate('Coal Hauling WP to Port', wpPort);
+    const buaWpRate = weightedRouteRate('buaWp', buaWp);
+    const buaPortRate = weightedRouteRate('buaPort', buaPort);
+    const wpPortRate = weightedRouteRate('wpPort', wpPort);
     const dailySelected = dailyData.daily.find(row => row.date === defaultDate) || dailyData.daily.at(-1);
     const overviewActions = `<label>Overview view<select id="overview-date-mode"><option value="period">MTD / YTD</option><option value="daily">Daily</option></select></label><label id="overview-date-label" hidden>Date<input id="overview-date" type="date" value="${esc(defaultDate)}" min="${period}-01" max="${period}-${String(lastDay).padStart(2, '0')}"></label>`;
     const flowScenes = {
@@ -338,7 +331,7 @@ async function overview(period, mode) {
         'Mother Vessel': `<svg viewBox="0 0 240 84" role="img" aria-label="Coal cargo ship at sea"><path d="M0 65q20-8 40 0t40 0t40 0t40 0t40 0t40 0v19H0z" fill="#d8eef1"/><path d="M0 74q20-7 40 0t40 0t40 0t40 0t40 0t40 0t40 0" fill="none" stroke="#69b9c4" stroke-width="2"/><path d="M30 54h177l-20 19H53z" fill="#29465d"/><path d="M53 49h25v11H53zm29-9h26v20H82zm30 5h25v15h-25zm29-11h29v26h-29z" fill="#df9a34"/><path d="M58 46h19v3H58zm30-9h14v3H88zm31 5h14v3h-14zm35-14h18v3h-18z" fill="#f3c56d"/><path d="M44 54V31h3v23m-8-1h20m-11-12h13" fill="none" stroke="#708ca2" stroke-width="2.5"/><path d="M195 52h27l-7 7h-25" fill="#e8edf1"/><circle cx="213" cy="17" r="8" fill="#f3d487"/><path d="M205 17h16m-8-8v16" stroke="#fff" stroke-width="2"/></svg>`
     };
     const card = (title, value, sub, rows, qtyValue = null) => `<details class="overview-detail-card" data-overview-card="${esc(title)}"><summary><span data-locale-ignore>${esc(title)}</span><div class="overview-scene">${flowScenes[title] || ''}</div><div class="overview-card-values">${qtyValue ? `<strong class="overview-stage-qty">${qtyValue}</strong>` : ''}<strong class="overview-stage-rate">${value}</strong></div><small class="overview-card-sub">${esc(sub)} · Select for details</small></summary>${detail(rows)}</details>`;
-    const flowMarkup = `<section class="overview-flow-panel"><div class="overview-routes-heading"><strong>Production</strong><span><i class="flow-key-main"></i> Main flow &nbsp;&nbsp; <i class="flow-key-direct"></i> Direct route · ${mode.toUpperCase()} ${esc(formatPeriod(period))}<small class="overview-source-chip">Google Sheets ${production.sheetLastSyncedAt ? `· synced ${esc(formatSyncTimestamp(production.sheetLastSyncedAt))}` : '· synced data'}</small></span></div><div class="overview-flow-scroll"><div class="overview-flow-map"><div class="overview-flow-cards">${card('Coal Mining', miningRate == null ? '—' : `USD ${flowRate(miningRate)} / MT`, `Coal getting · BUA closing ${stockLine(buaStock)}`, [['Coal Getting', coalGetting == null ? '—' : `${flowQty(coalGetting)} MT`], ...siteBreakdown, ['Waste Removal', metricValue('wasteRemoval') == null ? '—' : `${flowQty(metricValue('wasteRemoval'))} Bcm`], ['BUA inventory closing', stockLine(buaStock)]], coalGetting == null ? '—' : `${flowQty(coalGetting)} MT`)}${card('Washing Plant', '', `Washed coal production · WP closing ${stockLine(washStock)}`, [['Raw coal available', `${flowQty(Number(stage('nonWash')?.availableQtyMT || 0))} MT`], ['Feed to washing', washFeed == null ? '—' : `${flowQty(washFeed)} MT`], ['Clean coal produced · feed less reject', washCoal == null ? '—' : `${flowQty(washCoal)} MT`], ['Reject removed from Wash', washReject == null ? '—' : `${flowQty(washReject)} MT`], ['Ending raw coal', stage('nonWash') ? stageStockLine(stage('nonWash')) : '—'], ['Ending clean coal', stage('washed') ? stageStockLine(stage('washed')) : '—'], ['Ending reject stock', stage('highAsh') ? stageStockLine(stage('highAsh')) : '—']], washCoal == null ? '—' : `${flowQty(washCoal)} MT`)}${card('BP Port', portStock.rate == null ? '—' : `USD ${flowRate(portStock.rate)} / MT`, `BP PORT + BAT transit closing ${stockLine(portStock)}`, portStock.stages.map(item => [item.name || item.id, stageStockLine(item), true]), `${flowQty(portStock.qty)} MT`)}${card('ISP', ispStock.rate == null ? '—' : `USD ${flowRate(ispStock.rate)} / MT`, `ISP + ISP transit closing ${stockLine(ispStock)}`, ispStock.stages.map(item => [item.name || item.id, stageStockLine(item), true]), `${flowQty(ispStock.qty)} MT`)}${card('Mother Vessel', !shipping && soldQty > 0 ? `USD ${flowRate(soldCost / soldQty)} / MT` : '—', 'Sales volume · inventory cost per MT', shipping ? [['Sales – origin unallocated', soldQty == null ? '—' : `${flowQty(soldQty)} MT`], ['Estimated revenue', shipping.revenue == null ? '—' : amount(shipping.revenue)], ['Transit BP PORT → Mother Vessel', shipping.direct == null ? '—' : `${flowQty(shipping.direct)} MT`]] : [['From BP Port', `${flowQty(salesQty(portSales))} MT`], ['From ISP', `${flowQty(salesQty(ispSales))} MT`]], `${flowQty(soldQty)} MT`)}</div><div class="overview-bypass" aria-label="Direct hauling from BUA to Port"><svg viewBox="0 0 1000 90" preserveAspectRatio="none" aria-hidden="true"><path d="M68 0 V48 Q68 70 88 70 H480 Q500 70 500 48 V4"/></svg></div><div class="overview-vessel-direct" aria-label="Direct sales from BP Port to Mother Vessel"><svg viewBox="0 0 1000 70" preserveAspectRatio="none" aria-hidden="true"><path d="M500 70 V28 Q500 8 520 8 H912 Q932 8 932 28 V65"/></svg><span>BP PORT → MOTHER VESSEL</span></div><details class="overview-route route-bua-wp" data-overview-route="buaWp"><summary><span>BUA → WP</span><div><strong>${buaWp == null ? '—' : `${flowQty(buaWp)} MT`}</strong><b>${buaWpRate.rate == null ? '—' : `USD ${flowRate(buaWpRate.rate)} / MT`}</b></div></summary><p>${esc(buaWpRate.note)}</p></details><details class="overview-route route-wp-port" data-overview-route="wpPort"><summary><span>WP → Port</span><div><strong>${wpPort == null ? '—' : `${flowQty(wpPort)} MT`}</strong><b>${wpPortRate.rate == null ? '—' : `USD ${flowRate(wpPortRate.rate)} / MT`}</b></div></summary><p>${esc(wpPortRate.note)}</p></details><details class="overview-route route-bua-port" data-overview-route="buaPort"><summary><span>BUA → Port</span><div><strong>${buaPort == null ? '—' : `${flowQty(buaPort)} MT`}</strong><b>${buaPortRate.rate == null ? '—' : `USD ${flowRate(buaPortRate.rate)} / MT`}</b></div></summary><p>${esc(buaPortRate.note)}</p></details></div></div><div class="overview-flow-detail" hidden></div>${mode === 'ytd' && !flowSitesAvailable ? '<p class="overview-daily-note">Rincian produksi per lokasi yang tersinkron tersedia mulai Oktober saja. Total YTD memakai nilai bulanan DB Google Sheets; rincian Takalot/North G tidak diisi dengan angka MTD.</p>' : ''}</section>`;
+    const flowMarkup = `<section class="overview-flow-panel"><div class="overview-routes-heading"><strong>Production</strong><span><i class="flow-key-main"></i> Main flow &nbsp;&nbsp; <i class="flow-key-direct"></i> Direct route · ${mode.toUpperCase()} ${esc(formatPeriod(period))}<small class="overview-source-chip">Google Sheets ${production.sheetLastSyncedAt ? `· synced ${esc(formatSyncTimestamp(production.sheetLastSyncedAt))}` : '· synced data'}</small></span></div><div class="overview-flow-scroll"><div class="overview-flow-map"><div class="overview-flow-cards">${card('Coal Mining', miningRate == null ? '—' : `USD ${flowRate(miningRate)} / MT`, `Coal getting · BUA closing ${stockLine(buaStock)}`, [['Coal Getting', coalGetting == null ? '—' : `${flowQty(coalGetting)} MT`], ...siteBreakdown, ['Waste Removal', metricValue('wasteRemoval') == null ? '—' : `${flowQty(metricValue('wasteRemoval'))} Bcm`], ['BUA inventory closing', stockLine(buaStock)]], coalGetting == null ? '—' : `${flowQty(coalGetting)} MT`)}${card('Washing Plant', state.reportType === 'internal' && currentPeriodRates['Washing Plant'] != null ? `USD ${flowRate(currentPeriodRates['Washing Plant'])} / MT` : '', `Washed coal production · WP closing ${stockLine(washStock)}`, [['Raw coal available', `${flowQty(Number(stage('nonWash')?.availableQtyMT || 0))} MT`], ['Feed to washing', `${flowQty(externalWashFeed)} MT`], ['Clean coal produced · feed less reject', `${flowQty(externalWashFeed - externalWashReject)} MT`], ['High ash received', `${flowQty(externalHighAshReceived)} MT`], ['Clean coal hauled to Port', `${flowQty(externalCleanToPort)} MT`], ['Ending raw coal', stage('nonWash') ? stageStockLine(stage('nonWash')) : '—'], ['Ending clean coal', stage('washed') ? stageStockLine(stage('washed')) : '—'], ['Ending high ash', stage('highAsh') ? stageStockLine(stage('highAsh')) : '—']], washCoal == null ? '—' : `${flowQty(washCoal)} MT`)}${card('BP Port', currentPeriodRates['BP Port'] == null ? '—' : `USD ${flowRate(currentPeriodRates['BP Port'])} / MT`, `BP PORT closing ${stockLine(portStock)}`, portStock.stages.map(item => [item.name || item.id, stageStockLine(item), true]), `${flowQty(portStock.qty)} MT`)}${card('ISP', currentPeriodRates.ISP == null ? '—' : `USD ${flowRate(currentPeriodRates.ISP)} / MT`, `ISP closing ${stockLine(ispStock)}`, ispStock.stages.map(item => [item.name || item.id, stageStockLine(item), true]), `${flowQty(ispStock.qty)} MT`)}${card('Mother Vessel', salesRate == null ? '—' : `USD ${flowRate(salesRate)} / MT`, 'Sales volume · sales value per MT', shipping ? [['Sales – origin unallocated', soldQty == null ? '—' : `${flowQty(soldQty)} MT`], ['Sales value', salesValue == null ? '—' : amount(salesValue)], ['Transit BP PORT → Mother Vessel', shipping.direct == null ? '—' : `${flowQty(shipping.direct)} MT`]] : [['From BP Port', `${flowQty(salesQty(portSales))} MT`], ['From ISP', `${flowQty(salesQty(ispSales))} MT`]], `${flowQty(soldQty)} MT`)}</div><div class="overview-bypass" aria-label="Direct hauling from BUA to Port"><svg viewBox="0 0 1000 90" preserveAspectRatio="none" aria-hidden="true"><path d="M68 0 V48 Q68 70 88 70 H480 Q500 70 500 48 V4"/></svg></div><div class="overview-vessel-direct" aria-label="Direct sales from BP Port to Mother Vessel"><svg viewBox="0 0 1000 70" preserveAspectRatio="none" aria-hidden="true"><path d="M500 70 V28 Q500 8 520 8 H912 Q932 8 932 28 V65"/></svg><span>BP PORT → MOTHER VESSEL</span></div><details class="overview-route route-bua-wp" data-overview-route="buaWp"><summary><span>BUA → WP</span><div><strong>${buaWp == null ? '—' : `${flowQty(buaWp)} MT`}</strong><b>${buaWpRate.rate == null ? '—' : `USD ${flowRate(buaWpRate.rate)} / MT`}</b></div></summary><p>${esc(buaWpRate.note)}</p></details><details class="overview-route route-wp-port" data-overview-route="wpPort"><summary><span>WP → Port</span><div><strong>${wpPort == null ? '—' : `${flowQty(wpPort)} MT`}</strong><b>${wpPortRate.rate == null ? '—' : `USD ${flowRate(wpPortRate.rate)} / MT`}</b></div></summary><p>${esc(wpPortRate.note)}</p></details><details class="overview-route route-bua-port" data-overview-route="buaPort"><summary><span>BUA → Port</span><div><strong>${buaPort == null ? '—' : `${flowQty(buaPort)} MT`}</strong><b>${buaPortRate.rate == null ? '—' : `USD ${flowRate(buaPortRate.rate)} / MT`}</b></div></summary><p>${esc(buaPortRate.note)}</p></details></div></div><div class="overview-flow-detail" hidden></div>${mode === 'ytd' && !flowSitesAvailable ? '<p class="overview-daily-note">Rincian produksi per lokasi yang tersinkron tersedia mulai Oktober saja. Total YTD memakai nilai bulanan DB Google Sheets; rincian Takalot/North G tidak diisi dengan angka MTD.</p>' : ''}</section>`;
     $('#pageContent').innerHTML = `${sectionHeader('Operations & Financial Overview', 'D365 GL accounting costs from October 2026 onward; September costs use the approved historical baseline. Google Sheets production sync applies from October. January–September production uses approved historical data.', overviewActions)}${flowMarkup}<div class="grid-2 overview-lower"><section class="card"><div class="card-title"><span>Cost Allocation: COGP &amp; Direct Expense</span>${badge(mode === 'ytd' ? 'D365 GL Oct + Jan–Sep baseline' : (period >= '2026-10' ? 'D365 GL sync' : 'Historical baseline'))}<small>USD</small></div><div class="allocation-grid"><button type="button" id="overview-filter-cogp" class="allocation-cost overview-allocation-tile" aria-pressed="true"><b>COGP</b><strong>${money(cost.grandTotal.totalCOGP)}</strong><span>From Costing to: Mining, 3 Coal Hauling routes, Washing Plant, BP PORT</span></button><button type="button" id="overview-filter-expense" class="allocation-val overview-allocation-tile" aria-pressed="false"><b>DIRECT EXPENSE, GA, SELLING, FINANCE &amp; ROYALTY</b><strong>${money(cost.grandTotal.totalExpense)}</strong><span>Direct Expense by Valuation to; Not Valuated is included in GA. Finance Cost and Royalty are shown separately.</span></button></div><div class="overview-driver-tools"><b>Top Cost Drivers</b><button type="button" id="overview-filter-all" class="btn btn-outline overview-filter-all" aria-pressed="false">All Cost</button><label>Group by<select id="overview-allocation-group"><option value="account">Account</option><option value="location">Location</option><option value="activity">Activity</option><option value="department">Department</option></select></label></div><p id="overview-allocation-note" class="integration-note"></p><div id="overview-top-drivers"></div></section><section class="card"><div class="card-title"><span>Daily Production Volume (MT)</span>${badge('Google Sheets Data')}</div><p class="chart-caption">Daily recorded coal volume (MT):</p><label class="overview-production-control">Production view<select id="overview-production-view"><option value="production">Coal Production</option><option value="hauling">Coal Hauling</option><option value="selling">Selling</option></select></label><div id="chart-daily-production"></div><div class="card-title overview-daily-cost-title">Daily Cost — COGP &amp; GA</div><p id="overview-direct-note" class="integration-note"></p><div id="overview-direct-chart"></div><details class="overview-daily-details"><summary><strong>View daily cost details</strong></summary>${table(['Date','Mining estimate (USD)','Hauling contractor (USD)','Other hauling GL (USD)','COGP shown (USD)','Mining fuel portion (USD)','GA GL movement (USD)'],'<tr><td colspan="7">Loading daily details…</td></tr>')}</details><div class="chart-footer"><span>COGP: Google Sheets DB + production, and D365 GL</span><span>GA Coal Hauling: D365 GL movements</span></div></section></div>`;
     $('.overview-daily-details thead')?.setAttribute('data-locale-ignore', '');
     const flowPanel = $('.overview-flow-panel');
@@ -347,8 +340,8 @@ async function overview(period, mode) {
         'Coal Mining': [['Coal Getting', coalGetting, previousMetric('coalGetting'), 'MT'], ['Stripping Ratio', metricValue('strippingRatio'), previousMetric('strippingRatio'), 'ratio']],
         'stockpile BUA': [['Closing stock', buaStock.qty, stockQty(previousInventory, ['bua']), 'MT']],
         'Washing Plant': [['Clean coal', washCoal, previousMetric('washCoal'), 'MT'], ['Closing stock', washStock.qty, stockQty(previousInventory, ['nonWash', 'washed', 'highAsh']), 'MT']],
-        'BP Port': [['Closing stock', portStock.qty, stockQty(previousInventory, ['port', 'transitPort']), 'MT']],
-        ISP: [['Closing stock', ispStock.qty, stockQty(previousInventory, ['kunz', 'transitKunz']), 'MT']],
+        'BP Port': [['Closing stock', portStock.qty, stockQty(previousInventory, ['port']), 'MT']],
+        ISP: [['Closing stock', ispStock.qty, stockQty(previousInventory, ['kunz']), 'MT']],
         'Mother Vessel': [['Sales volume', soldQty, previousSoldQty, 'MT']],
     };
         mountProductionMap(flowPanel, { card, buaStock, washStock, stockLine, siteBreakdown, flowSitesAvailable, stages, inventory, period, previousPeriod, periodLabel: formatPeriod(period), mode, reportType: state.reportType, dailyData, dbMetrics: production.dbMetrics || {}, previousDbMetrics: previousProduction?.dbMetrics || {}, metricComparisons, dbCostSummary, previousDbCostSummary, periodComparison, api, qty: flowQty, detailQty: flowDetailQty, number, flowRate });

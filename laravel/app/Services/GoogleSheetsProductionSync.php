@@ -649,7 +649,9 @@ class GoogleSheetsProductionSync
             foreach (['buaToPortMT','wpToPortMT','buaToWpMT'] as $key) if (($totals[$key] ?? 0) > 0 && ($before[$key] ?? 0) > 0 && $totals[$key] >= $before[$key] * 0.7 && $totals[$key] <= $before[$key] * 1.5) $matches++;
             $lastDay = (int) substr($date, 8, 2) === (int) gmdate('t', strtotime($date.' 00:00:00 UTC'));
             $rawCoal = trim((string) ($cells[$dateColumn + 18] ?? ''));
-            $isRecap = array_sum($totals) > 0 && $lastDay && (($rawCoal === '' || $rawCoal === '-') || $matches >= 2);
+            // Only legacy months before November 2026 have a month-end recap row.
+            // From November onward the last dated row is a normal daily movement.
+            $isRecap = $period < '2026-11' && array_sum($totals) > 0 && $lastDay && (($rawCoal === '' || $rawCoal === '-') || $matches >= 2);
             if ($isRecap) {
                 foreach ($totals as $key=>$value) $monthly[$period][$key] = $value;
                 foreach ($washMetricColumns as $metric=>$column) if ($column) $monthly[$period][match ($metric) {'Feed'=>'washFeedMT','Reject'=>'washRejectMT','Clean Cooking'=>'cleanCookingMT','Barging'=>'bargingMT'}] = $this->number($cells[$column-1] ?? null) ?? 0;

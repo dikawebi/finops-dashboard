@@ -474,14 +474,18 @@ class DashboardController extends Controller
             $volumeGroups = [];
             foreach (\Illuminate\Support\Facades\DB::table('db_entity_volumes')->whereIn('period', $periods)->get() as $volume) {
                 $key = json_encode([$volume->entity, $volume->activity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$volume->entity,'activity'=>$volume->activity,'months'=>[]];
+                if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$volume->entity,'activity'=>$volume->activity,'months'=>[],'sourceMonths'=>[]];
                 $volumeGroups[$key]['months'][$volume->period] = (float) $volume->qty;
+                $volumeGroups[$key]['sourceMonths'][$volume->period] = 'Google Sheets DB';
             }
             $putVolume = static function (string $month, string $activity, string $entity, mixed $qty) use (&$volumeGroups): void {
                 if ($qty === null || !is_numeric($qty)) return;
                 $key = json_encode([$entity, $activity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$entity,'activity'=>$activity,'months'=>[]];
-                $volumeGroups[$key]['months'][$month] ??= (float) $qty;
+                if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$entity,'activity'=>$activity,'months'=>[],'sourceMonths'=>[]];
+                if (!array_key_exists($month, $volumeGroups[$key]['months'])) {
+                    $volumeGroups[$key]['months'][$month] = (float) $qty;
+                    $volumeGroups[$key]['sourceMonths'][$month] = 'Google Sheets DB';
+                }
             };
             $loadingActivities = [
                 'Coal Hauling BUA to WP'=>'Coal Loading at ROM to WP',
@@ -509,6 +513,7 @@ class DashboardController extends Controller
                 [$month, $entity] = explode('|', $key, 2);
                 $putVolume($month, 'Coal Loading at WP to Port', $entity, $qty);
             }
+            $this->mergeProductionHaulingVolumes($volumeGroups, $periods);
             $washMetrics = \Illuminate\Support\Facades\DB::table('monthly_metrics')->whereIn('period', $periods)->where('metric_key', 'washCoal')->get(['period','value']);
             foreach ($washMetrics as $metric) {
                 $bpWashCost = $groups[json_encode(['BP','Washplant'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] ?? null;
@@ -595,9 +600,11 @@ class DashboardController extends Controller
         $volumeGroups = [];
         foreach (DB::table('db_entity_volumes')->whereIn('period', $volumePeriods)->get(['period','entity','activity','qty']) as $volume) {
             $key = json_encode([$volume->entity, $volume->activity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$volume->entity,'activity'=>$volume->activity,'months'=>[]];
+            if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$volume->entity,'activity'=>$volume->activity,'months'=>[],'sourceMonths'=>[]];
             $volumeGroups[$key]['months'][$volume->period] = (float) ($volumeGroups[$key]['months'][$volume->period] ?? 0) + (float) $volume->qty;
+            $volumeGroups[$key]['sourceMonths'][$volume->period] = 'Google Sheets DB';
         }
+        $this->mergeProductionHaulingVolumes($volumeGroups, $volumePeriods);
 
         return response()->json(['success' => true, 'data' => [
             'period' => $period,
@@ -609,6 +616,78 @@ class DashboardController extends Controller
             'activityRemarks' => [],
             'glOverheadPeriods' => $payload['glOverheadPeriods'] ?? [],
         ]]);
+    }
+
+    /** Prefer contractor-level Production sheet hauling quantities, with DB entity volumes as fallback. */
+    private function mergeProductionHaulingVolumes(array &$volumeGroups, array $periods): void
+    {
+        if (!$periods) return;
+        $routes = [
+            'bua to washing plant' => 'Coal Hauling ROM BUA to WP',
+            'bua to port' => 'Coal Hauling ROM BUA to Port',
+            'washing plant to port' => 'Coal Hauling WP to Port',
+        ];
+        $rows = DB::table('production_activity_details')
+            ->whereBetween('production_date', [reset($periods).'-01', \Carbon\Carbon::createFromFormat('Y-m', end($periods))->endOfMonth()->toDateString()])
+            ->where('source', 'google_sheets')
+            ->where('activity', 'Coal Hauling')
+            ->where('metric', 'quantity')
+            ->where('unit', 'MT')
+            ->whereNotNull('value')
+            ->get(['production_date','route','contractor','value']);
+
+        $daily = [];
+        foreach ($rows as $row) {
+            $routeKey = strtolower(trim(preg_replace('/\\s+/', ' ', (string) $row->route)));
+            $activity = $routes[$routeKey] ?? null;
+            if (!$activity || !is_numeric($row->value)) continue;
+            $entity = strtoupper(trim((string) preg_replace('/^PT[.\\s]*/i', '', (string) $row->contractor)));
+            $entity = trim((string) preg_replace('/\\s*\\(WP\\)\\s*$/i', '', $entity));
+            if (!in_array($entity, ['HRS','BP','SMA'], true)) continue;
+            $date = (string) $row->production_date;
+            $month = substr((string) $row->production_date, 0, 7);
+            $daily[$date] ??= ['period'=>$month,'entities'=>[],'routes'=>[]];
+            $daily[$date]['entities'][$activity][$entity] = ($daily[$date]['entities'][$activity][$entity] ?? 0.0) + (float) $row->value;
+            $daily[$date]['routes'][$activity] = ($daily[$date]['routes'][$activity] ?? 0.0) + (float) $row->value;
+        }
+
+        $coalByDate = DB::table('production_activity_details')
+            ->whereBetween('production_date', [reset($periods).'-01', \Carbon\Carbon::createFromFormat('Y-m', end($periods))->endOfMonth()->toDateString()])
+            ->where('source', 'google_sheets')->where('activity', 'Coal Getting')
+            ->where('metric', 'overview_volume')->where('unit', 'MT')->pluck('value', 'production_date')->all();
+
+        ksort($daily);
+        $monthly = $observed = [];
+        foreach ($daily as $date => $entry) {
+            $period = $entry['period'];
+            $routeValues = $entry['routes'];
+            $total = array_sum($routeValues);
+            $before = $observed[$period] ?? [];
+            $matches = 0;
+            foreach (array_values($routes) as $activity) {
+                $value = $routeValues[$activity] ?? 0;
+                $previous = $before[$activity] ?? 0;
+                if ($value > 0 && $previous > 0 && $value >= $previous * 0.7 && $value <= $previous * 1.5) $matches++;
+            }
+            $isLastDay = \Carbon\Carbon::parse($date)->endOfMonth()->toDateString() === $date;
+            $rawCoal = $coalByDate[$date] ?? null;
+            $isRecap = $period < '2026-11' && $total > 0 && $isLastDay && ($rawCoal === null || $matches >= 2);
+            if ($isRecap) {
+                $monthly[$period] = $entry['entities'];
+                continue;
+            }
+            foreach ($entry['entities'] as $activity => $entities) foreach ($entities as $entity => $qty) {
+                $monthly[$period][$activity][$entity] = ($monthly[$period][$activity][$entity] ?? 0.0) + $qty;
+            }
+            foreach ($routeValues as $activity => $qty) $observed[$period][$activity] = ($observed[$period][$activity] ?? 0.0) + $qty;
+        }
+
+        foreach ($monthly as $month => $activities) foreach ($activities as $activity => $entities) foreach ($entities as $entity => $qty) {
+            $key = json_encode([$entity, $activity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!isset($volumeGroups[$key])) $volumeGroups[$key] = ['entity'=>$entity,'activity'=>$activity,'months'=>[],'sourceMonths'=>[]];
+            $volumeGroups[$key]['months'][$month] = $qty;
+            $volumeGroups[$key]['sourceMonths'][$month] = 'Google Sheets Production';
+        }
     }
 
     public function saveDbCostRemark(Request $request): JsonResponse
