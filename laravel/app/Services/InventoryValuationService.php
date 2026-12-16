@@ -262,9 +262,8 @@ class InventoryValuationService
                 ->where('source', 'google_sheets')->where('activity', 'Coal Wash')->where('metric', 'Clean Cooking')->sum('value');
         }
         $clean = max(0, $sheetClean !== null ? (float) $sheetClean : $sum(fn ($r) => $r->location === 'washed' && $r->movement_type === 'washOutput'));
-        // Reject is a loss from Wash stock, not a receipt into High Ash.
-        // Accept already-synced rows recorded under either location for backward
-        // compatibility; new sheet syncs record the movement under Wash.
+        // Synced reject is the operational transfer to High Ash. Live periods use
+        // the moving-average value, matching the 3000 reference for October onward.
         $reject = max(0, $sum(fn ($r) => $r->movement_type === 'washReject' && in_array($r->location, ['washed','highAsh'], true)));
         $barging = max(0, -$sum(fn ($r) => $r->location === 'port' && $r->movement_type === 'barging'));
         $buaArrivedWp = $routeQty('nonWash', 'BUA to Washing Plant', 'transfer_in');
@@ -315,7 +314,8 @@ class InventoryValuationService
         $applyManualAdjustment('washed', 'before');
         $availableSnapshots['washed'] = ['qty'=>$qty['washed'],'value'=>$amount['washed']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
-        // Move rejected coal at the Wash moving-average rate, matching localhost:3000.
+        // Transfer at the Wash moving-average rate. Historical periods that use
+        // quantity-only treatment are served by their approved baseline snapshots.
         $rejectValue = $reject * $washedRate;
         $qty['washed'] -= $reject;
         $amount['washed'] -= $rejectValue;

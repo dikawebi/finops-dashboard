@@ -66,7 +66,7 @@
             "type": "available"
           },
           {
-            "label": "2026-01 — Hauled to Wash Plant",
+            "label": "2026-01 — Loaded to Wash Plant",
             "qtyMT": -7629,
             "valueUSD": -256442.94018645104,
             "rateUSD": 33.614227315041425,
@@ -74,7 +74,7 @@
             "source": "nonWash"
           },
           {
-            "label": "2026-01 — Hauled to BP PORT",
+            "label": "2026-01 — Loaded to BP PORT",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 33.614227315041425,
@@ -151,7 +151,7 @@
             "type": "available"
           },
           {
-            "label": "2026-02 — Hauled to Wash Plant",
+            "label": "2026-02 — Loaded to Wash Plant",
             "qtyMT": -8415.279999999992,
             "valueUSD": -323167.9401197676,
             "rateUSD": 38.40251781518475,
@@ -159,7 +159,7 @@
             "source": "nonWash"
           },
           {
-            "label": "2026-02 — Hauled to BP PORT",
+            "label": "2026-02 — Loaded to BP PORT",
             "qtyMT": -2667.8,
             "valueUSD": -102450.23702734988,
             "rateUSD": 38.40251781518475,
@@ -236,7 +236,7 @@
             "type": "available"
           },
           {
-            "label": "2026-03 — Hauled to Wash Plant",
+            "label": "2026-03 — Loaded to Wash Plant",
             "qtyMT": -21960.53,
             "valueUSD": -816814.5109146142,
             "rateUSD": 37.19466292091376,
@@ -244,7 +244,7 @@
             "source": "nonWash"
           },
           {
-            "label": "2026-03 — Hauled to BP PORT",
+            "label": "2026-03 — Loaded to BP PORT",
             "qtyMT": -23359.21,
             "valueUSD": -868837.9420488378,
             "rateUSD": 37.19466292091376,
@@ -321,7 +321,7 @@
             "type": "available"
           },
           {
-            "label": "2026-04 — Hauled to Wash Plant",
+            "label": "2026-04 — Loaded to Wash Plant",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 37.528206838499926,
@@ -329,7 +329,7 @@
             "source": "nonWash"
           },
           {
-            "label": "2026-04 — Hauled to BP PORT",
+            "label": "2026-04 — Loaded to BP PORT",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 37.528206838499926,
@@ -393,7 +393,7 @@
           {
             "label": "2026-05 — Capitalize",
             "qtyMT": 0,
-            "valueUSD": -362807.8990042397,
+            "valueUSD": 0,
             "rateUSD": null,
             "type": "adjustment",
             "source": "capitalization"
@@ -401,23 +401,23 @@
           {
             "label": "2026-05 — Available",
             "qtyMT": 97785.71588355789,
-            "valueUSD": 3743987.734110889,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": 4106795.6331151286,
+            "rateUSD": 41.9979093675139,
             "type": "available"
           },
           {
-            "label": "2026-05 — Hauled to Wash Plant",
+            "label": "2026-05 — Loaded to Wash Plant",
             "qtyMT": -312.84,
-            "valueUSD": -11977.916326081657,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": -13138.625966533047,
+            "rateUSD": 41.9979093675139,
             "type": "outflow",
             "source": "nonWash"
           },
           {
-            "label": "2026-05 — Hauled to BP PORT",
+            "label": "2026-05 — Loaded to BP PORT",
             "qtyMT": -4552.299999999999,
-            "valueUSD": -174296.98405325893,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": -191187.0828137335,
+            "rateUSD": 41.9979093675139,
             "type": "outflow",
             "source": "port"
           },
@@ -432,15 +432,15 @@
           {
             "label": "2026-05 — Closing balance",
             "qtyMT": 92202.23428355787,
-            "valueUSD": 3557712.8337315484,
-            "rateUSD": 38.58597203610264,
+            "valueUSD": 3902469.9243348623,
+            "rateUSD": 42.32511234308318,
             "type": "closing"
           },
           {
             "label": "2026-06 — Opening balance",
             "qtyMT": 92202.23428355787,
-            "valueUSD": 3557712.8337315484,
-            "rateUSD": 38.58597203610264,
+            "valueUSD": 3902469.9243348623,
+            "rateUSD": 42.32511234308318,
             "type": "opening"
           },
           {
@@ -461,9 +461,9 @@
           },
           {
             "label": "2026-06 — Adjustment coal produce",
-            "qtyMT": 0,
+            "qtyMT": -11138.331025732426,
             "valueUSD": 0,
-            "rateUSD": null,
+            "rateUSD": 0,
             "type": "adjustment",
             "source": "coalProduced"
           },
@@ -477,32 +477,32 @@
           },
           {
             "label": "2026-06 — Capitalize",
-            "qtyMT": -11138.331025732426,
-            "valueUSD": -341919.73,
-            "rateUSD": 30.6975730214946,
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": null,
             "type": "adjustment",
             "source": "capitalization"
           },
           {
             "label": "2026-06 — Available",
             "qtyMT": 105667.26114457508,
-            "valueUSD": 4164047.031134917,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": 4850723.851738231,
+            "rateUSD": 45.90564569570341,
             "type": "available"
           },
           {
-            "label": "2026-06 — Hauled to Wash Plant",
+            "label": "2026-06 — Loaded to Wash Plant",
             "qtyMT": -13551.339999999997,
-            "valueUSD": -534019.8703332896,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": -622083.0127420133,
+            "rateUSD": 45.90564569570341,
             "type": "outflow",
             "source": "nonWash"
           },
           {
-            "label": "2026-06 — Hauled to BP PORT",
+            "label": "2026-06 — Loaded to BP PORT",
             "qtyMT": -9841.06,
-            "valueUSD": -387808.2599316469,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": -451760.213630159,
+            "rateUSD": 45.90564569570341,
             "type": "outflow",
             "source": "port"
           },
@@ -517,29 +517,29 @@
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 79043.04517782545,
-            "valueUSD": 3242218.9008699805,
-            "rateUSD": 41.01839565487217,
+            "valueUSD": 3776880.6253660587,
+            "rateUSD": 47.78257994576373,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 22044.604,
         "beginningValueUSD": 627189.175613469,
         "availableQtyMT": 105667.26114457508,
-        "availableValueUSD": 4164047.031134917,
-        "movingAverageRateUSD": 37.662159548417044,
-        "beginningRateUSD": 38.58597203610264,
+        "availableValueUSD": 4850723.851738231,
+        "movingAverageRateUSD": 39.50490615006388,
+        "beginningRateUSD": 42.32511234308318,
         "inflowQtyMT": 116174.59335213798,
         "receiptValueUSD": 4538512.462506062,
         "addedCostUSD": 0,
         "inflowCostValuationUSD": 948253.9274033685,
         "inflowTotalValueUSD": 948253.9274033685,
         "outflowQtyMT": 92289.35999999999,
-        "outflowValueUSD": 3475816.6009412976,
+        "outflowValueUSD": 3645882.505449459,
         "adjustmentQtyMT": 33113.207825687474,
-        "adjustmentValueUSD": 1552333.8636917472,
+        "adjustmentValueUSD": 2257061.4926959868,
         "endingQtyMT": 79043.04517782545,
-        "endingValueUSD": 3242218.9008699805,
-        "endingRateUSD": 41.01839565487217
+        "endingValueUSD": 3776880.6253660587,
+        "endingRateUSD": 47.78257994576373
       },
       {
         "id": "nonWash",
@@ -763,8 +763,8 @@
           {
             "label": "2026-05 — Received from BUA / Mine Site",
             "qtyMT": 312.84,
-            "valueUSD": 11977.916326081657,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": 13138.625966533047,
+            "rateUSD": 41.9979093675139,
             "type": "receipt",
             "source": "bua"
           },
@@ -787,29 +787,29 @@
           {
             "label": "2026-05 — Available",
             "qtyMT": 3450.738499999997,
-            "valueUSD": 137079.74344157914,
-            "rateUSD": 39.72475556799776,
+            "valueUSD": 138240.45308203055,
+            "rateUSD": 40.06112114320765,
             "type": "available"
           },
           {
             "label": "2026-05 — Closing balance",
             "qtyMT": 3450.738499999997,
-            "valueUSD": 137079.74344157914,
-            "rateUSD": 39.72475556799776,
+            "valueUSD": 138240.45308203055,
+            "rateUSD": 40.06112114320765,
             "type": "closing"
           },
           {
             "label": "2026-06 — Opening balance",
             "qtyMT": 3450.738499999997,
-            "valueUSD": 137079.74344157914,
-            "rateUSD": 39.72475556799776,
+            "valueUSD": 138240.45308203055,
+            "rateUSD": 40.06112114320765,
             "type": "opening"
           },
           {
             "label": "2026-06 — Received from BUA / Mine Site",
             "qtyMT": 13551.339999999997,
-            "valueUSD": 534019.8703332896,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": 622083.0127420133,
+            "rateUSD": 45.90564569570341,
             "type": "receipt",
             "source": "bua"
           },
@@ -824,15 +824,15 @@
           {
             "label": "2026-06 — Available",
             "qtyMT": 17002.078499999992,
-            "valueUSD": 698662.7525488106,
-            "rateUSD": 41.09278477621491,
+            "valueUSD": 787886.6045979856,
+            "rateUSD": 46.340605038259646,
             "type": "available"
           },
           {
             "label": "2026-06 — Coal Wash",
             "qtyMT": -14328,
-            "valueUSD": -588777.4202736072,
-            "rateUSD": 41.09278477621491,
+            "valueUSD": -663968.1889881842,
+            "rateUSD": 46.340605038259646,
             "type": "outflow",
             "source": "washed"
           },
@@ -847,29 +847,29 @@
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 2363.8414999999973,
-            "valueUSD": 109885.33227520331,
-            "rateUSD": 46.485913829333924,
+            "valueUSD": 123918.41560980142,
+            "rateUSD": 52.422472323039244,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 518.9400000000006,
         "beginningValueUSD": 60398.307999004726,
         "availableQtyMT": 17002.078499999992,
-        "availableValueUSD": 698662.7525488106,
-        "movingAverageRateUSD": 39.27608181434356,
-        "beginningRateUSD": 39.72475556799776,
+        "availableValueUSD": 787886.6045979856,
+        "movingAverageRateUSD": 40.76291752482145,
+        "beginningRateUSD": 40.06112114320765,
         "inflowQtyMT": 51868.98999999998,
-        "receiptValueUSD": 1942423.1778802038,
+        "receiptValueUSD": 2031647.029929379,
         "addedCostUSD": 93294.57982916274,
         "inflowCostValuationUSD": 27563.138773941748,
-        "inflowTotalValueUSD": 561583.0091072314,
+        "inflowTotalValueUSD": 649646.1515159551,
         "outflowQtyMT": 50571,
-        "outflowValueUSD": 1986230.7334331684,
+        "outflowValueUSD": 2061421.5021477453,
         "adjustmentQtyMT": 546.91150000001,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 2363.8414999999973,
-        "endingValueUSD": 109885.33227520331,
-        "endingRateUSD": 46.485913829333924
+        "endingValueUSD": 123918.41560980142,
+        "endingRateUSD": 52.422472323039244
       },
       {
         "id": "washed",
@@ -918,7 +918,7 @@
             "type": "available"
           },
           {
-            "label": "2026-01 — Hauling to BP PORT",
+            "label": "2026-01 — Loaded to BP PORT",
             "qtyMT": -9100.8,
             "valueUSD": -668953.8646967389,
             "rateUSD": 73.50495172915996,
@@ -979,7 +979,7 @@
             "type": "available"
           },
           {
-            "label": "2026-02 — Hauling to BP PORT",
+            "label": "2026-02 — Loaded to BP PORT",
             "qtyMT": -11322.02,
             "valueUSD": -937579.0262707532,
             "rateUSD": 82.81022523107654,
@@ -1040,7 +1040,7 @@
             "type": "available"
           },
           {
-            "label": "2026-03 — Hauling to BP PORT",
+            "label": "2026-03 — Loaded to BP PORT",
             "qtyMT": -2088.75,
             "valueUSD": -146256.99141853617,
             "rateUSD": 70.02130049959841,
@@ -1138,7 +1138,7 @@
             "type": "available"
           },
           {
-            "label": "2026-05 — Hauling to BP PORT",
+            "label": "2026-05 — Loaded to BP PORT",
             "qtyMT": -2909.14,
             "valueUSD": -208623.14272079238,
             "rateUSD": 71.71299515347917,
@@ -1170,8 +1170,8 @@
           {
             "label": "2026-06 — Received from Wash Plant — Non Wash",
             "qtyMT": 14328,
-            "valueUSD": 588777.4202736072,
-            "rateUSD": 41.09278477621491,
+            "valueUSD": 663968.1889881842,
+            "rateUSD": 46.340605038259646,
             "type": "receipt",
             "source": "nonWash"
           },
@@ -1186,23 +1186,23 @@
           {
             "label": "2026-06 — Available",
             "qtyMT": 26190.818900000006,
-            "valueUSD": 1640339.2791172992,
-            "rateUSD": 62.630316576978004,
+            "valueUSD": 1715530.0478318762,
+            "rateUSD": 65.50119927070611,
             "type": "available"
           },
           {
-            "label": "2026-06 — Hauling to BP PORT",
+            "label": "2026-06 — Loaded to BP PORT",
             "qtyMT": -6344.560000000001,
-            "valueUSD": -397361.8013416316,
-            "rateUSD": 62.630316576978004,
+            "valueUSD": -415576.28884495125,
+            "rateUSD": 65.50119927070611,
             "type": "outflow",
             "source": "port"
           },
           {
-            "label": "2026-06 — High Ash",
+            "label": "2026-06 — High Ash — quantity only",
             "qtyMT": -2698,
-            "valueUSD": -168976.59412468664,
-            "rateUSD": 62.630316576978,
+            "valueUSD": 0,
+            "rateUSD": 0,
             "type": "outflow",
             "source": "highAsh"
           },
@@ -1217,29 +1217,29 @@
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 17064.943660000004,
-            "valueUSD": 1074000.883650981,
-            "rateUSD": 62.936093142131156,
+            "valueUSD": 1299953.758986925,
+            "rateUSD": 76.17685618464706,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 12754.105579999996,
         "beginningValueUSD": 936078.8747909514,
         "availableQtyMT": 26190.818900000006,
-        "availableValueUSD": 1640339.2791172992,
-        "movingAverageRateUSD": 73.34624429350839,
+        "availableValueUSD": 1715530.0478318762,
+        "movingAverageRateUSD": 68.97167082380088,
         "beginningRateUSD": 72.35380815294175,
         "inflowQtyMT": 50571,
-        "receiptValueUSD": 1986230.7334331684,
+        "receiptValueUSD": 2061421.5021477453,
         "addedCostUSD": 679442.696,
         "inflowCostValuationUSD": 193241.736,
-        "inflowTotalValueUSD": 782019.1562736073,
+        "inflowTotalValueUSD": 857209.9249881842,
         "outflowQtyMT": 34463.270000000004,
-        "outflowValueUSD": 2527751.420573139,
+        "outflowValueUSD": 2376989.313951772,
         "adjustmentQtyMT": -11796.891919999993,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 17064.943660000004,
-        "endingValueUSD": 1074000.883650981,
-        "endingRateUSD": 62.936093142131156
+        "endingValueUSD": 1299953.758986925,
+        "endingRateUSD": 76.17685618464706
       },
       {
         "id": "highAsh",
@@ -1426,46 +1426,46 @@
             "type": "opening"
           },
           {
-            "label": "2026-06 — Received from Wash Plant — Wash",
+            "label": "2026-06 — Received from Washing Plant — quantity only",
             "qtyMT": 2698,
-            "valueUSD": 168976.59412468664,
-            "rateUSD": 62.630316576978,
+            "valueUSD": 0,
+            "rateUSD": 0,
             "type": "receipt",
             "source": "washed"
           },
           {
             "label": "2026-06 — Available",
             "qtyMT": 2698,
-            "valueUSD": 168976.59412468664,
-            "rateUSD": 62.630316576978,
+            "valueUSD": 0,
+            "rateUSD": 0,
             "type": "available"
           },
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 2698,
-            "valueUSD": 168976.59412468664,
-            "rateUSD": 62.630316576978,
+            "valueUSD": 0,
+            "rateUSD": 0,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 0,
         "beginningValueUSD": 0,
         "availableQtyMT": 2698,
-        "availableValueUSD": 168976.59412468664,
+        "availableValueUSD": 0,
         "movingAverageRateUSD": 0,
         "beginningRateUSD": 0,
         "inflowQtyMT": 12013,
-        "receiptValueUSD": 168976.59412468664,
+        "receiptValueUSD": 0,
         "addedCostUSD": 0,
         "inflowCostValuationUSD": 0,
-        "inflowTotalValueUSD": 168976.59412468664,
+        "inflowTotalValueUSD": 0,
         "outflowQtyMT": 9315,
         "outflowValueUSD": 0,
         "adjustmentQtyMT": 0,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 2698,
-        "endingValueUSD": 168976.59412468664,
-        "endingRateUSD": 62.630316576978
+        "endingValueUSD": 0,
+        "endingRateUSD": 0
       },
       {
         "id": "port",
@@ -1514,7 +1514,7 @@
             "type": "available"
           },
           {
-            "label": "2026-01 — Barging to ISP KUNZ",
+            "label": "2026-01 — Barging to ISP",
             "qtyMT": -4779,
             "valueUSD": -422601.9656872632,
             "rateUSD": 88.42895285358091,
@@ -1583,7 +1583,7 @@
             "source": "sale"
           },
           {
-            "label": "2026-02 — Barging to ISP KUNZ",
+            "label": "2026-02 — Barging to ISP",
             "qtyMT": -4765.128,
             "valueUSD": -433585.1778106946,
             "rateUSD": 90.99129715103028,
@@ -1660,7 +1660,7 @@
             "source": "sale"
           },
           {
-            "label": "2026-03 — Barging to ISP KUNZ",
+            "label": "2026-03 — Barging to ISP",
             "qtyMT": -4755.324,
             "valueUSD": -372740.3092973863,
             "rateUSD": 78.38378821240916,
@@ -1713,7 +1713,7 @@
             "type": "available"
           },
           {
-            "label": "2026-04 — Barging to ISP KUNZ",
+            "label": "2026-04 — Barging to ISP",
             "qtyMT": -4762.079,
             "valueUSD": -380728.7646012678,
             "rateUSD": 79.95011519155139,
@@ -1753,8 +1753,8 @@
           {
             "label": "2026-05 — Received from BUA / Mine Site",
             "qtyMT": 4552.299999999999,
-            "valueUSD": 174296.98405325893,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": 191187.0828137335,
+            "rateUSD": 41.9979093675139,
             "type": "receipt",
             "source": "bua"
           },
@@ -1785,8 +1785,8 @@
           {
             "label": "2026-05 — Available",
             "qtyMT": 25405.67054,
-            "valueUSD": 2137849.2374274917,
-            "rateUSD": 84.14850669111652,
+            "valueUSD": 2154739.336187966,
+            "rateUSD": 84.81332278931325,
             "type": "available"
           },
           {
@@ -1800,30 +1800,30 @@
           {
             "label": "2026-05 — Closing balance",
             "qtyMT": 25163.233209999995,
-            "valueUSD": 2137849.2374274917,
-            "rateUSD": 84.95924270089027,
+            "valueUSD": 2154739.336187966,
+            "rateUSD": 85.63046402684301,
             "type": "closing"
           },
           {
             "label": "2026-06 — Opening balance",
             "qtyMT": 25163.233209999995,
-            "valueUSD": 2137849.2374274917,
-            "rateUSD": 84.95924270089027,
+            "valueUSD": 2154739.336187966,
+            "rateUSD": 85.63046402684301,
             "type": "opening"
           },
           {
             "label": "2026-06 — Received from BUA / Mine Site",
             "qtyMT": 9841.06,
-            "valueUSD": 387808.2599316469,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": 451760.213630159,
+            "rateUSD": 45.90564569570341,
             "type": "receipt",
             "source": "bua"
           },
           {
             "label": "2026-06 — Received from Wash Plant — Wash",
             "qtyMT": 6344.560000000001,
-            "valueUSD": 397361.8013416316,
-            "rateUSD": 62.630316576978004,
+            "valueUSD": 415576.28884495125,
+            "rateUSD": 65.50119927070611,
             "type": "receipt",
             "source": "washed"
           },
@@ -1846,23 +1846,23 @@
           {
             "label": "2026-06 — Available",
             "qtyMT": 41487.17321,
-            "valueUSD": 3453661.0620624265,
-            "rateUSD": 83.24647824474967,
+            "valueUSD": 3552717.602024733,
+            "rateUSD": 85.63412079298746,
             "type": "available"
           },
           {
-            "label": "2026-06 — Barging to ISP KUNZ",
+            "label": "2026-06 — Barging to ISP",
             "qtyMT": -14259,
-            "valueUSD": -1187011.5332918854,
-            "rateUSD": 83.24647824474965,
+            "valueUSD": -1221056.9283872081,
+            "rateUSD": 85.63412079298746,
             "type": "outflow",
             "source": "kunz"
           },
           {
             "label": "2026-06 — Coal in transit from BP PORT",
             "qtyMT": -4756,
-            "valueUSD": -395920.25053202943,
-            "rateUSD": 83.24647824474967,
+            "valueUSD": -407275.87849144835,
+            "rateUSD": 85.63412079298746,
             "type": "outflow",
             "source": "transitPort"
           },
@@ -1877,34 +1877,34 @@
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 21953.505350000003,
-            "valueUSD": 1870729.2782385114,
-            "rateUSD": 85.21323808721559,
+            "valueUSD": 1924384.795146077,
+            "rateUSD": 87.65729046300466,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 17768.44998,
         "beginningValueUSD": 1582425.1330245,
         "availableQtyMT": 41487.17321,
-        "availableValueUSD": 3453661.0620624265,
-        "movingAverageRateUSD": 84.31682315676083,
-        "beginningRateUSD": 84.95924270089027,
+        "availableValueUSD": 3552717.602024733,
+        "movingAverageRateUSD": 84.99859176485515,
+        "beginningRateUSD": 85.63046402684301,
         "inflowQtyMT": 72185.64,
-        "receiptValueUSD": 3892168.249509546,
+        "receiptValueUSD": 3991224.789471852,
         "addedCostUSD": 2011046.8590340477,
         "inflowCostValuationUSD": 530641.7633616563,
-        "inflowTotalValueUSD": 1315811.8246349348,
+        "inflowTotalValueUSD": 1397978.2658367665,
         "outflowQtyMT": 66593.00899999999,
-        "outflowValueUSD": 5614910.963329582,
+        "outflowValueUSD": 5660311.986384324,
         "adjustmentQtyMT": -1407.5756300000014,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 21953.505350000003,
-        "endingValueUSD": 1870729.2782385114,
-        "endingRateUSD": 85.21323808721559
+        "endingValueUSD": 1924384.795146077,
+        "endingRateUSD": 87.65729046300466
       },
       {
         "id": "transitPort",
-        "name": "Coal in Transit BP PORT",
-        "location": "Coal in Transit BP PORT",
+        "name": "Coal in Transit to BAT",
+        "location": "Coal in Transit to BAT",
         "includedInTotal": true,
         "includedInQuantityTotal": true,
         "includedInValueTotal": true,
@@ -1974,7 +1974,7 @@
             "type": "available"
           },
           {
-            "label": "2026-03 — Transfer to KUNZ",
+            "label": "2026-03 — Transfer to ISP",
             "qtyMT": -4791.969,
             "valueUSD": -436027.47521752544,
             "rateUSD": 90.99129715103028,
@@ -2032,7 +2032,7 @@
             "type": "available"
           },
           {
-            "label": "2026-05 — Transfer to KUNZ",
+            "label": "2026-05 — Transfer to ISP",
             "qtyMT": -4752.449,
             "valueUSD": -379958.8449919732,
             "rateUSD": 79.95011519155139,
@@ -2056,49 +2056,49 @@
           {
             "label": "2026-06 — Received from BP PORT",
             "qtyMT": 4756,
-            "valueUSD": 395920.25053202943,
-            "rateUSD": 83.24647824474967,
+            "valueUSD": 407275.87849144835,
+            "rateUSD": 85.63412079298746,
             "type": "receipt",
             "source": "port"
           },
           {
             "label": "2026-06 — Available",
             "qtyMT": 4756,
-            "valueUSD": 395920.25053202943,
-            "rateUSD": 83.24647824474967,
+            "valueUSD": 407275.87849144835,
+            "rateUSD": 85.63412079298746,
             "type": "available"
           },
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 4756,
-            "valueUSD": 395920.25053202943,
-            "rateUSD": 83.24647824474967,
+            "valueUSD": 407275.87849144835,
+            "rateUSD": 85.63412079298746,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 0,
         "beginningValueUSD": 0,
         "availableQtyMT": 4756,
-        "availableValueUSD": 395920.25053202943,
+        "availableValueUSD": 407275.87849144835,
         "movingAverageRateUSD": 85.49356495173396,
         "beginningRateUSD": 0,
         "inflowQtyMT": 14300.418,
-        "receiptValueUSD": 1211906.5707415282,
+        "receiptValueUSD": 1223262.198700947,
         "addedCostUSD": 0,
         "inflowCostValuationUSD": 0,
-        "inflowTotalValueUSD": 395920.25053202943,
+        "inflowTotalValueUSD": 407275.87849144835,
         "outflowQtyMT": 9544.418,
         "outflowValueUSD": 815986.3202094986,
         "adjustmentQtyMT": 0,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 4756,
-        "endingValueUSD": 395920.25053202943,
-        "endingRateUSD": 83.24647824474967
+        "endingValueUSD": 407275.87849144835,
+        "endingRateUSD": 85.63412079298746
       },
       {
         "id": "kunz",
-        "name": "ISP KUNZ",
-        "location": "ISP KUNZ",
+        "name": "ISP",
+        "location": "ISP",
         "includedInTotal": true,
         "includedInQuantityTotal": true,
         "includedInValueTotal": true,
@@ -2201,7 +2201,7 @@
             "source": "port"
           },
           {
-            "label": "2026-03 — Received from Coal in Transit BP PORT",
+            "label": "2026-03 — Received from Coal in Transit to BAT",
             "qtyMT": 4791.969,
             "valueUSD": 436027.47521752544,
             "rateUSD": 90.99129715103028,
@@ -2275,7 +2275,7 @@
             "type": "opening"
           },
           {
-            "label": "2026-05 — Received from Coal in Transit BP PORT",
+            "label": "2026-05 — Received from Coal in Transit to BAT",
             "qtyMT": 4752.449,
             "valueUSD": 379958.8449919732,
             "rateUSD": 79.95011519155139,
@@ -2314,8 +2314,8 @@
           {
             "label": "2026-06 — Received from BP PORT",
             "qtyMT": 14259,
-            "valueUSD": 1187011.5332918854,
-            "rateUSD": 83.24647824474965,
+            "valueUSD": 1221056.9283872081,
+            "rateUSD": 85.63412079298746,
             "type": "receipt",
             "source": "port"
           },
@@ -2330,41 +2330,657 @@
           {
             "label": "2026-06 — Available",
             "qtyMT": 24027.744,
-            "valueUSD": 1968239.1086882935,
-            "rateUSD": 81.91526881126642,
+            "valueUSD": 2002284.5037836162,
+            "rateUSD": 83.33218898052253,
             "type": "available"
           },
           {
             "label": "2026-06 — Closing balance",
             "qtyMT": 24027.744,
-            "valueUSD": 1968239.1086882935,
-            "rateUSD": 81.91526881126642,
+            "valueUSD": 2002284.5037836162,
+            "rateUSD": 83.33218898052253,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 23631.994,
         "beginningValueUSD": 2055428.761493029,
         "availableQtyMT": 24027.744,
-        "availableValueUSD": 1968239.1086882935,
+        "availableValueUSD": 2002284.5037836162,
         "movingAverageRateUSD": 86.81744028855421,
         "beginningRateUSD": 80.17981067234517,
         "inflowQtyMT": 42864.949,
-        "receiptValueUSD": 3612654.0708979964,
+        "receiptValueUSD": 3646699.4659933187,
         "addedCostUSD": 0,
         "inflowCostValuationUSD": 0,
-        "inflowTotalValueUSD": 1187011.5332918854,
+        "inflowTotalValueUSD": 1221056.9283872081,
         "outflowQtyMT": 42616.365,
         "outflowValueUSD": 3699843.7237027315,
         "adjustmentQtyMT": 147.1659999999947,
         "adjustmentValueUSD": 0,
         "endingQtyMT": 24027.744,
-        "endingValueUSD": 1968239.1086882935,
-        "endingRateUSD": 81.91526881126642
+        "endingValueUSD": 2002284.5037836162,
+        "endingRateUSD": 83.33218898052253
       },
       {
         "id": "transitKunz",
-        "name": "Coal in Transit ISP KUNZ",
-        "location": "Coal in Transit ISP KUNZ",
+        "name": "Coal in Transit from ISP",
+        "location": "Coal in Transit from ISP",
+        "includedInTotal": true,
+        "includedInQuantityTotal": true,
+        "includedInValueTotal": true,
+        "rows": [
+          {
+            "label": "2026-01 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-01 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-01 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-02 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-02 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-02 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-03 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-03 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-03 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-04 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-04 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-04 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-05 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-05 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-05 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-06 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-06 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-06 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          }
+        ],
+        "beginningQtyMT": 0,
+        "beginningValueUSD": 0,
+        "availableQtyMT": 0,
+        "availableValueUSD": 0,
+        "movingAverageRateUSD": null,
+        "beginningRateUSD": 0,
+        "inflowQtyMT": 0,
+        "receiptValueUSD": 0,
+        "addedCostUSD": 0,
+        "inflowCostValuationUSD": 0,
+        "inflowTotalValueUSD": 0,
+        "outflowQtyMT": 0,
+        "outflowValueUSD": 0,
+        "adjustmentQtyMT": 0,
+        "adjustmentValueUSD": 0,
+        "endingQtyMT": 0,
+        "endingValueUSD": 0,
+        "endingRateUSD": 0
+      },
+      {
+        "id": "transitDirectPort",
+        "name": "Coal in Transit from BP Port to Mother Vessel",
+        "location": "Coal in Transit from BP Port to Mother Vessel",
+        "includedInTotal": true,
+        "includedInQuantityTotal": true,
+        "includedInValueTotal": true,
+        "rows": [
+          {
+            "label": "2026-01 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-01 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-01 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-02 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-02 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-02 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-03 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-03 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-03 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-04 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-04 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-04 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-05 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-05 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-05 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-06 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-06 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-06 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          }
+        ],
+        "beginningQtyMT": 0,
+        "beginningValueUSD": 0,
+        "availableQtyMT": 0,
+        "availableValueUSD": 0,
+        "movingAverageRateUSD": null,
+        "beginningRateUSD": 0,
+        "inflowQtyMT": 0,
+        "receiptValueUSD": 0,
+        "addedCostUSD": 0,
+        "inflowCostValuationUSD": 0,
+        "inflowTotalValueUSD": 0,
+        "outflowQtyMT": 0,
+        "outflowValueUSD": 0,
+        "adjustmentQtyMT": 0,
+        "adjustmentValueUSD": 0,
+        "endingQtyMT": 0,
+        "endingValueUSD": 0,
+        "endingRateUSD": 0
+      },
+      {
+        "id": "transitBuaWp",
+        "name": "In Transit BUA to WP",
+        "location": "In Transit BUA to WP",
+        "includedInTotal": true,
+        "includedInQuantityTotal": true,
+        "includedInValueTotal": true,
+        "rows": [
+          {
+            "label": "2026-01 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-01 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-01 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-02 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-02 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-02 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-03 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-03 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-03 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-04 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-04 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-04 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-05 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-05 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-05 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-06 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-06 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-06 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          }
+        ],
+        "beginningQtyMT": 0,
+        "beginningValueUSD": 0,
+        "availableQtyMT": 0,
+        "availableValueUSD": 0,
+        "movingAverageRateUSD": null,
+        "beginningRateUSD": 0,
+        "inflowQtyMT": 0,
+        "receiptValueUSD": 0,
+        "addedCostUSD": 0,
+        "inflowCostValuationUSD": 0,
+        "inflowTotalValueUSD": 0,
+        "outflowQtyMT": 0,
+        "outflowValueUSD": 0,
+        "adjustmentQtyMT": 0,
+        "adjustmentValueUSD": 0,
+        "endingQtyMT": 0,
+        "endingValueUSD": 0,
+        "endingRateUSD": 0
+      },
+      {
+        "id": "transitBuaPort",
+        "name": "In Transit BUA to Port",
+        "location": "In Transit BUA to Port",
+        "includedInTotal": true,
+        "includedInQuantityTotal": true,
+        "includedInValueTotal": true,
+        "rows": [
+          {
+            "label": "2026-01 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-01 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-01 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-02 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-02 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-02 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-03 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-03 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-03 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-04 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-04 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-04 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-05 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-05 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-05 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          },
+          {
+            "label": "2026-06 — Opening balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "opening"
+          },
+          {
+            "label": "2026-06 — Available",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "available"
+          },
+          {
+            "label": "2026-06 — Closing balance",
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": 0,
+            "type": "closing"
+          }
+        ],
+        "beginningQtyMT": 0,
+        "beginningValueUSD": 0,
+        "availableQtyMT": 0,
+        "availableValueUSD": 0,
+        "movingAverageRateUSD": null,
+        "beginningRateUSD": 0,
+        "inflowQtyMT": 0,
+        "receiptValueUSD": 0,
+        "addedCostUSD": 0,
+        "inflowCostValuationUSD": 0,
+        "inflowTotalValueUSD": 0,
+        "outflowQtyMT": 0,
+        "outflowValueUSD": 0,
+        "adjustmentQtyMT": 0,
+        "adjustmentValueUSD": 0,
+        "endingQtyMT": 0,
+        "endingValueUSD": 0,
+        "endingRateUSD": 0
+      },
+      {
+        "id": "transitWpPort",
+        "name": "In Transit WP to Port",
+        "location": "In Transit WP to Port",
         "includedInTotal": true,
         "includedInQuantityTotal": true,
         "includedInValueTotal": true,
@@ -2518,41 +3134,58 @@
     ],
     "issues": [],
     "totalEndingQtyMT": 151907.07968782546,
-    "totalEndingValueUSD": 8829970.348379686,
-    "overallAvgRateUSD": 58.12744453073283,
+    "totalEndingValueUSD": 9534697.977383927,
+    "overallAvgRateUSD": 62.76664653798938,
     "cogsShippedQtyMT": 0,
     "cogsShippedValUSD": 0,
+    "cogsSellingCostUSD": 0,
     "externalTransferValueUSD": 0,
     "closingBalances": {
       "bua": {
         "qtyMT": 79043.04517782545,
-        "valueUSD": 3242218.9008699805
+        "valueUSD": 3776880.6253660587
       },
       "nonWash": {
         "qtyMT": 2363.8414999999973,
-        "valueUSD": 109885.33227520331
+        "valueUSD": 123918.41560980142
       },
       "washed": {
         "qtyMT": 17064.943660000004,
-        "valueUSD": 1074000.883650981
+        "valueUSD": 1299953.758986925
       },
       "highAsh": {
         "qtyMT": 2698,
-        "valueUSD": 168976.59412468664
+        "valueUSD": 0
       },
       "port": {
         "qtyMT": 21953.505350000003,
-        "valueUSD": 1870729.2782385114
+        "valueUSD": 1924384.795146077
       },
       "transitPort": {
         "qtyMT": 4756,
-        "valueUSD": 395920.25053202943
+        "valueUSD": 407275.87849144835
       },
       "kunz": {
         "qtyMT": 24027.744,
-        "valueUSD": 1968239.1086882935
+        "valueUSD": 2002284.5037836162
       },
       "transitKunz": {
+        "qtyMT": 0,
+        "valueUSD": 0
+      },
+      "transitDirectPort": {
+        "qtyMT": 0,
+        "valueUSD": 0
+      },
+      "transitBuaWp": {
+        "qtyMT": 0,
+        "valueUSD": 0
+      },
+      "transitBuaPort": {
+        "qtyMT": 0,
+        "valueUSD": 0
+      },
+      "transitWpPort": {
         "qtyMT": 0,
         "valueUSD": 0
       }
@@ -2581,48 +3214,35 @@
     "modelOpeningBalances": {
       "bua": {
         "qtyMT": 22044.604,
-        "valueUSD": 627189.175613469,
-        "sourceCells": "F11:G11"
+        "valueUSD": 627189.175613469
       },
       "nonWash": {
         "qtyMT": 518.9400000000006,
-        "valueUSD": 60398.307999004726,
-        "sourceCells": "F24:G24"
+        "valueUSD": 60398.307999004726
       },
       "washed": {
         "qtyMT": 12754.105579999996,
-        "valueUSD": 936078.8747909514,
-        "sourceCells": "F37:G37"
+        "valueUSD": 936078.8747909514
       },
       "highAsh": {
         "qtyMT": 0,
-        "valueUSD": 0,
-        "sourceCells": "F53:G53"
-      },
-      "refeed": {
-        "qtyMT": 0,
-        "valueUSD": 0,
-        "sourceCells": "F62:G62"
+        "valueUSD": 0
       },
       "port": {
         "qtyMT": 17768.44998,
-        "valueUSD": 1582425.1330245,
-        "sourceCells": "F71:G71"
+        "valueUSD": 1582425.1330245
       },
       "transitPort": {
         "qtyMT": 0,
-        "valueUSD": 0,
-        "sourceCells": "F87:G87"
+        "valueUSD": 0
       },
       "kunz": {
         "qtyMT": 23631.994,
-        "valueUSD": 2055428.761493029,
-        "sourceCells": "F98:G98"
+        "valueUSD": 2055428.761493029
       },
       "transitKunz": {
         "qtyMT": 0,
-        "valueUSD": 0,
-        "sourceCells": "F110:G110"
+        "valueUSD": 0
       }
     },
     "missingCostPeriods": [],
@@ -2708,7 +3328,7 @@
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": -7629,
             "valueUSD": -256442.94018645104,
             "rateUSD": 33.614227315041425,
@@ -2716,7 +3336,7 @@
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 33.614227315041425,
@@ -2824,7 +3444,7 @@
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": -8415.279999999992,
             "valueUSD": -323167.9401197676,
             "rateUSD": 38.40251781518475,
@@ -2832,7 +3452,7 @@
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": -2667.8,
             "valueUSD": -102450.23702734988,
             "rateUSD": 38.40251781518475,
@@ -2940,7 +3560,7 @@
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": -21960.53,
             "valueUSD": -816814.5109146142,
             "rateUSD": 37.19466292091376,
@@ -2948,7 +3568,7 @@
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": -23359.21,
             "valueUSD": -868837.9420488378,
             "rateUSD": 37.19466292091376,
@@ -3056,7 +3676,7 @@
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 37.528206838499926,
@@ -3064,7 +3684,7 @@
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": 0,
             "valueUSD": 0,
             "rateUSD": 37.528206838499926,
@@ -3159,7 +3779,7 @@
           {
             "label": "Capitalize",
             "qtyMT": 0,
-            "valueUSD": -362807.8990042397,
+            "valueUSD": 0,
             "rateUSD": null,
             "type": "adjustment",
             "source": "capitalization"
@@ -3167,23 +3787,23 @@
           {
             "label": "Available",
             "qtyMT": 97785.71588355789,
-            "valueUSD": 3743987.734110889,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": 4106795.6331151286,
+            "rateUSD": 41.9979093675139,
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": -312.84,
-            "valueUSD": -11977.916326081657,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": -13138.625966533047,
+            "rateUSD": 41.9979093675139,
             "type": "outflow",
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": -4552.299999999999,
-            "valueUSD": -174296.98405325893,
-            "rateUSD": 38.28767525278627,
+            "valueUSD": -191187.0828137335,
+            "rateUSD": 41.9979093675139,
             "type": "outflow",
             "source": "port"
           },
@@ -3198,16 +3818,16 @@
           {
             "label": "Closing balance",
             "qtyMT": 92202.23428355787,
-            "valueUSD": 3557712.8337315484,
-            "rateUSD": 38.58597203610264,
+            "valueUSD": 3902469.9243348623,
+            "rateUSD": 42.32511234308318,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 109565.1566096117,
         "beginningValueUSD": 4118665.563694026,
         "availableQtyMT": 97785.71588355789,
-        "availableValueUSD": 3743987.734110889,
-        "movingAverageRateUSD": 38.28767525278627,
+        "availableValueUSD": 4106795.6331151286,
+        "movingAverageRateUSD": 41.9979093675139,
         "beginningRateUSD": 37.5910160779409,
         "inflowQtyMT": 265.73300000000455,
         "receiptValueUSD": -11869.930578897294,
@@ -3215,12 +3835,12 @@
         "inflowCostValuationUSD": -11869.930578897294,
         "inflowTotalValueUSD": -11869.930578897294,
         "outflowQtyMT": 4865.139999999999,
-        "outflowValueUSD": 186274.90037934057,
+        "outflowValueUSD": 204325.70878026655,
         "adjustmentQtyMT": -12763.51532605383,
-        "adjustmentValueUSD": -362807.8990042397,
+        "adjustmentValueUSD": 0,
         "endingQtyMT": 92202.23428355787,
-        "endingValueUSD": 3557712.8337315484,
-        "endingRateUSD": 38.58597203610264,
+        "endingValueUSD": 3902469.9243348623,
+        "endingRateUSD": 42.32511234308318,
         "costSource": "workbook",
         "quantitySource": "workbook"
       },
@@ -3236,8 +3856,8 @@
           {
             "label": "Opening balance",
             "qtyMT": 92202.23428355787,
-            "valueUSD": 3557712.8337315484,
-            "rateUSD": 38.58597203610264,
+            "valueUSD": 3902469.9243348623,
+            "rateUSD": 42.32511234308318,
             "type": "opening"
           },
           {
@@ -3258,9 +3878,9 @@
           },
           {
             "label": "Adjustment coal produce",
-            "qtyMT": 0,
+            "qtyMT": -11138.331025732426,
             "valueUSD": 0,
-            "rateUSD": null,
+            "rateUSD": 0,
             "type": "adjustment",
             "source": "coalProduced"
           },
@@ -3274,32 +3894,32 @@
           },
           {
             "label": "Capitalize",
-            "qtyMT": -11138.331025732426,
-            "valueUSD": -341919.73,
-            "rateUSD": 30.6975730214946,
+            "qtyMT": 0,
+            "valueUSD": 0,
+            "rateUSD": null,
             "type": "adjustment",
             "source": "capitalization"
           },
           {
             "label": "Available",
             "qtyMT": 105667.26114457508,
-            "valueUSD": 4164047.031134917,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": 4850723.851738231,
+            "rateUSD": 45.90564569570341,
             "type": "available"
           },
           {
-            "label": "Hauled to Wash Plant",
+            "label": "Loaded to Wash Plant",
             "qtyMT": -13551.339999999997,
-            "valueUSD": -534019.8703332896,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": -622083.0127420133,
+            "rateUSD": 45.90564569570341,
             "type": "outflow",
             "source": "nonWash"
           },
           {
-            "label": "Hauled to BP PORT",
+            "label": "Loaded to BP PORT",
             "qtyMT": -9841.06,
-            "valueUSD": -387808.2599316469,
-            "rateUSD": 39.40716344902347,
+            "valueUSD": -451760.213630159,
+            "rateUSD": 45.90564569570341,
             "type": "outflow",
             "source": "port"
           },
@@ -3314,29 +3934,29 @@
           {
             "label": "Closing balance",
             "qtyMT": 79043.04517782545,
-            "valueUSD": 3242218.9008699805,
-            "rateUSD": 41.01839565487217,
+            "valueUSD": 3776880.6253660587,
+            "rateUSD": 47.78257994576373,
             "type": "closing"
           }
         ],
         "beginningQtyMT": 92202.23428355787,
-        "beginningValueUSD": 3557712.8337315484,
+        "beginningValueUSD": 3902469.9243348623,
         "availableQtyMT": 105667.26114457508,
-        "availableValueUSD": 4164047.031134917,
-        "movingAverageRateUSD": 39.40716344902347,
-        "beginningRateUSD": 38.58597203610264,
+        "availableValueUSD": 4850723.851738231,
+        "movingAverageRateUSD": 45.90564569570341,
+        "beginningRateUSD": 42.32511234308318,
         "inflowQtyMT": 24603.357886749633,
         "receiptValueUSD": 948253.9274033685,
         "addedCostUSD": 0,
         "inflowCostValuationUSD": 948253.9274033685,
         "inflowTotalValueUSD": 948253.9274033685,
         "outflowQtyMT": 23392.399999999994,
-        "outflowValueUSD": 921828.1302649365,
+        "outflowValueUSD": 1073843.2263721724,
         "adjustmentQtyMT": -14370.146992482063,
-        "adjustmentValueUSD": -341919.73,
+        "adjustmentValueUSD": 0,
         "endingQtyMT": 79043.04517782545,
-        "endingValueUSD": 3242218.9008699805,
-        "endingRateUSD": 41.01839565487217,
+        "endingValueUSD": 3776880.6253660587,
+        "endingRateUSD": 47.78257994576373,
         "costSource": "workbook",
         "quantitySource": "workbook"
       }
@@ -3389,7 +4009,7 @@
       {
         "period": "2026-05",
         "totalEndingQtyMT": 142422.4698935579,
-        "totalEndingValueUSD": 7472189.512840719,
+        "totalEndingValueUSD": 7834997.4118449595,
         "cogsShippedQtyMT": 0,
         "cogsShippedValUSD": 0,
         "hasCostData": true,
@@ -3400,7 +4020,7 @@
       {
         "period": "2026-06",
         "totalEndingQtyMT": 151907.07968782546,
-        "totalEndingValueUSD": 8829970.348379686,
+        "totalEndingValueUSD": 9534697.977383927,
         "cogsShippedQtyMT": 0,
         "cogsShippedValUSD": 0,
         "hasCostData": true,
@@ -3408,6 +4028,14 @@
         "quantitySource": "workbook",
         "issues": []
       }
-    ]
+    ],
+    "missingRouteMovements": [],
+    "productionMovement": {
+      "months": {},
+      "issues": []
+    },
+    "reportType": "external",
+    "manualSalesQtyMT": 0,
+    "manualSalesRevenueUSD": 0
   }
 }
