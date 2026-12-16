@@ -89,9 +89,6 @@ class InventoryValuationService
         $baseline = is_file($baselinePath) ? json_decode(file_get_contents($baselinePath), true, 512, JSON_THROW_ON_ERROR)['data'] : [];
         $baselineStages = collect($baseline['stages'] ?? [])->keyBy('id');
         $monthlyStages = collect($snapshot['stages'] ?? [])->keyBy('id');
-        $rejectValue = collect($monthlyStages->get('washed')['rows'] ?? [])
-            ->filter(static fn (array $row): bool => ($row['type'] ?? '') === 'outflow' && str_contains(strtolower((string) ($row['label'] ?? '')), 'high ash'))
-            ->sum(static fn (array $row): float => abs((float) ($row['valueUSD'] ?? 0)));
         $periodStages = [];
         foreach ($monthlyStages as $id => $raw) {
             $rows = $raw['rows'] ?? [];
@@ -106,31 +103,6 @@ class InventoryValuationService
             $stage['endingRateUSD'] = (float) ($stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0);
             $stage['costSource'] = 'workbook';
             $stage['quantitySource'] = 'workbook';
-            if ($rejectValue > 0 && $id === 'washed') {
-                $stage['outflowValueUSD'] = max(0, (float) ($stage['outflowValueUSD'] ?? 0) - $rejectValue);
-                $stage['endingValueUSD'] = (float) ($stage['endingValueUSD'] ?? 0) + $rejectValue;
-                $stage['endingRateUSD'] = $stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0;
-                $stage['rows'] = array_map(static function (array $row): array {
-                    if (($row['type'] ?? '') === 'outflow' && str_contains(strtolower((string) ($row['label'] ?? '')), 'high ash')) {
-                        $row['valueUSD'] = 0.0;
-                        $row['rateUSD'] = 0.0;
-                        $row['label'] = 'Reject removed from Wash — quantity only';
-                    }
-                    return $row;
-                }, $stage['rows']);
-            } elseif ($rejectValue > 0 && $id === 'highAsh') {
-                $stage['receiptValueUSD'] = max(0, (float) ($stage['receiptValueUSD'] ?? 0) - $rejectValue);
-                $stage['endingValueUSD'] = max(0, (float) ($stage['endingValueUSD'] ?? 0) - $rejectValue);
-                $stage['endingRateUSD'] = $stage['endingQtyMT'] ? $stage['endingValueUSD'] / $stage['endingQtyMT'] : 0;
-                $stage['rows'] = array_map(static function (array $row): array {
-                    if (($row['type'] ?? '') === 'receipt' && str_contains(strtolower((string) ($row['label'] ?? '')), 'wash plant')) {
-                        $row['valueUSD'] = 0.0;
-                        $row['rateUSD'] = 0.0;
-                        $row['label'] = 'Reject received — quantity only';
-                    }
-                    return $row;
-                }, $stage['rows']);
-            }
             $rows = $stage['rows'];
             if ($mode === 'ytd') {
                 $prior = $baselineStages->get($id, []);
@@ -343,16 +315,17 @@ class InventoryValuationService
         $applyManualAdjustment('washed', 'before');
         $availableSnapshots['washed'] = ['qty'=>$qty['washed'],'value'=>$amount['washed']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
-        // Reject is a quantity-only loss from Wash and quantity-only receipt to High Ash.
-        // Its value stays with the remaining Wash balance, matching the approved formula.
-        $rejectValue = 0.0;
+        // Move rejected coal at the Wash moving-average rate, matching localhost:3000.
+        $rejectValue = $reject * $washedRate;
         $qty['washed'] -= $reject;
+        $amount['washed'] -= $rejectValue;
         $activity['washed']['out'] = $reject;
-        $activity['washed']['outValue'] = 0.0;
+        $activity['washed']['outValue'] = $rejectValue;
         $applyManualAdjustment('highAsh', 'before');
         $qty['highAsh'] += $reject;
+        $amount['highAsh'] += $rejectValue;
         $activity['highAsh']['in'] += $reject;
-        $activity['highAsh']['receipt'] += 0.0;
+        $activity['highAsh']['receipt'] += $rejectValue;
         $availableSnapshots['highAsh'] = ['qty'=>$qty['highAsh'],'value'=>$amount['highAsh']];
         $washedRate = $qty['washed'] > 0 ? $amount['washed'] / $qty['washed'] : 0;
         $washedOut = $wpLoadedPort;
@@ -478,8 +451,8 @@ class InventoryValuationService
             $stage['rows'] = match ($id) {
                 'bua' => [$openingRow,$movement('Coal mined — COGP Mining', $mined, $costs['bua'], 'receipt', 'Google Sheets + D365 GL'),...$manualAt('bua','before'),$availableRow,$movement('Loaded to Wash Plant',-$buaLoadedWp,-$buaLoadedWp*$buaRate,'outflow','Google Sheets'),$movement('Loaded to BP PORT',-$buaLoadedPort,-$buaLoadedPort*$buaRate,'outflow','Google Sheets'),...$manualAt('bua','after'),$closingRow],
                 'nonWash' => [$openingRow,$movement('Received from BUA to Washing Plant',$buaArrivedWp,$buaWpArrivalValue,'receipt','Google Sheets'),$movement('Add cost — Coal Hauling BUA to WP',0,$costs['nonWash'],'cost','D365 GL'),...$manualAt('nonWash','before'),$availableRow,$movement('Washing Plant Feed',-$washFeedApplied,-$feedValue,'outflow','Google Sheets'),...$manualAt('nonWash','after'),$closingRow],
-                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),...$manualAt('washed','before'),$movement('Reject removed from Wash — quantity only',-$reject,0.0,'outflow','Google Sheets'),$availableRow,$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...$manualAt('washed','after'),$closingRow],
-                'highAsh' => [$openingRow,...$manualAt('highAsh','before'),$movement('Reject received from Wash — quantity only',$reject,0.0,'receipt','Google Sheets'),$availableRow,...$manualAt('highAsh','after'),$closingRow],
+                'washed' => [$openingRow,$movement('Feed received from Non Wash',$feed,$feedValue,'receipt','Google Sheets'),$movement('Add cost — COGP Washing Plant',0,$costs['washed'],'cost','D365 GL'),...$manualAt('washed','before'),$availableRow,$movement('Reject transferred to High Ash',-$reject,-$rejectValue,'outflow','Google Sheets'),$movement('Loaded to BP PORT',-$washedOut,-$washedValue,'outflow','Google Sheets'),...$manualAt('washed','after'),$closingRow],
+                'highAsh' => [$openingRow,...$manualAt('highAsh','before'),$movement('Reject received from Wash',$reject,$rejectValue,'receipt','Google Sheets'),$availableRow,...$manualAt('highAsh','after'),$closingRow],
                 'port' => [$openingRow,$movement('Received from BUA to Port',$buaArrivedPort,$transitBuaPortValue,'receipt','Google Sheets'),$movement('Received from Washing Plant to Port',$wpArrivedPort,$transitWpPortValue,'receipt','Google Sheets'),$movement('Add cost — hauling routes + COGP BP PORT',0,$costs['port'],'cost','D365 GL'),...$manualAt('port','before'),$availableRow,...($shippingRows['port'] ?? [$movement('Barging',-$barging,-$bargingValue,'outflow','Google Sheets')]),...$manualAt('port','after'),$closingRow],
                 'transitBuaWp' => [$openingRow,$movement('Loaded at BUA',$buaLoadedWp,$buaLoadedWp*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaWp','before'),$availableRow,$movement('Arrived at Washing Plant',-$buaArrivedWp,-$buaWpArrivalValue,'outflow','Google Sheets'),...$manualAt('transitBuaWp','after'),$closingRow],
                 'transitBuaPort' => [$openingRow,$movement('Loaded at BUA',$buaLoadedPort,$buaLoadedPort*$buaRate,'receipt','Google Sheets'),...$manualAt('transitBuaPort','before'),$availableRow,$movement('Arrived at BP PORT',-$buaArrivedPort,-$transitBuaPortValue,'outflow','Google Sheets'),...$manualAt('transitBuaPort','after'),$closingRow],
