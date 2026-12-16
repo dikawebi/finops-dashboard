@@ -352,7 +352,6 @@ async function overview(period, mode) {
         'Mother Vessel': [['Sales volume', soldQty, previousSoldQty, 'MT']],
     };
         mountProductionMap(flowPanel, { card, buaStock, washStock, stockLine, siteBreakdown, flowSitesAvailable, stages, inventory, period, previousPeriod, periodLabel: formatPeriod(period), mode, reportType: state.reportType, dailyData, dbMetrics: production.dbMetrics || {}, previousDbMetrics: previousProduction?.dbMetrics || {}, metricComparisons, dbCostSummary, previousDbCostSummary, periodComparison, api, qty: flowQty, detailQty: flowDetailQty, number, flowRate });
-    if (shipping) flowPanel.insertAdjacentHTML('afterend', portMovementPanel(inventory));
     const vesselCard = $('[data-overview-card="Mother Vessel"]');
     if (vesselCard && !shipping && !soldQty) vesselCard.querySelector('.overview-card-sub').textContent = 'No sales quantity in live October inventory source · Select for details';
     let allocationRenderVersion = 0;
@@ -1190,8 +1189,14 @@ async function equipmentCost(period, mode) {
     const data = await api(`/api/equipment-cost?period=${encodeURIComponent(period)}&mode=${encodeURIComponent(mode)}`);
     const previousActivity = $('#equipmentActivityFilter')?.value || '';
     const amountLabel = data.currencyLabel || 'USD';
-    const formatAmount = value => money(value);
-    const moneyOrMissing = value => value === null || value === undefined ? `${esc(amountLabel)} -` : formatAmount(value);
+    const plainNumber = value => {
+        if (value === null || value === undefined || value === '') return '—';
+        const number = Number(value);
+        return Number.isFinite(number) ? String(Number(number.toFixed(2))) : '—';
+    };
+    const qty = plainNumber;
+    const formatAmount = plainNumber;
+    const moneyOrMissing = value => value === null || value === undefined ? '—' : formatAmount(value);
     const isLiveD365 = data.sources?.inventory?.source === 'D365 Inventory Movement Journal Entries (Posted)';
     const activities = data.activities || [];
     const activityOptions = activities.map(item => `<option value="${esc(item.activity)}">${esc(item.activity)}</option>`).join('');

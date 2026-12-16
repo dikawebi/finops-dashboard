@@ -213,6 +213,12 @@ class CostMatrixService
             return;
         }
         if (in_array((string) $entry->main_account, ['6000003','6000004'], true)) $row['royaltyCost'] = bcadd($row['royaltyCost'], $amount, 6);
+        // The reference engine always classifies these royalty accounts as
+        // Selling Expense, independent of the D365 Costing to dimension.
+        if (in_array((string) $entry->main_account, ['6000003','6000004'], true)) {
+            $row['costSelling'] = bcadd($row['costSelling'], $amount, 6);
+            return;
+        }
 
         $directExpenseField = $this->directExpenseField($costing);
         if ($directExpenseField !== null) {

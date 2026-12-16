@@ -242,7 +242,12 @@ class DashboardController extends Controller
         }
         $contractorCosts = $dailyCogp->calculateContractorHauling($activityRows, $accrualItems, $recapDates);
 
-        $contractorAccounts = \Illuminate\Support\Facades\DB::table('cost_accounts')->where('account_code', 'like', '5000400%')->pluck('account_code')->map(static fn ($code): string => trim((string) $code))->all();
+        $contractorAccounts = \Illuminate\Support\Facades\DB::table('cost_accounts')
+            ->where('account_code', '5000400')
+            ->orWhere('parent_code', '5000400')
+            ->pluck('account_code')
+            ->map(static fn ($code): string => trim((string) $code))
+            ->all();
         $glRows = GlEntry::query()->where('source_type', 'd365')->whereBetween('entry_date', [$fromDate, $toDate])
             ->get(['entry_date','main_account','amount_reporting','costing_to','valuation_to','activity','location','department','group_activity']);
         $costByDate = [];
