@@ -63,7 +63,8 @@ class DashboardController extends Controller
         if ($period >= '2026-10') {
             for ($month = '2026-10'; $month <= $period; $month = date('Y-m', strtotime($month.'-01 +1 month'))) $requiredGlPeriods[] = $month;
         }
-        $missingGlPeriods = array_values(array_filter($requiredGlPeriods, static fn (string $month): bool => (int) ($data['glMonths'][$month]['rows'] ?? 0) === 0));
+        $glMonths = $data['report']['glMonths'] ?? [];
+        $missingGlPeriods = array_values(array_filter($requiredGlPeriods, static fn (string $month): bool => (int) ($glMonths[$month]['rows'] ?? 0) === 0));
         if ($missingGlPeriods) {
             return response()->json(['success'=>false,'message'=>'Financial Statements require imported D365 GL from October 2026 onward. September uses the approved historical baseline. Missing periods: '.implode(', ', $missingGlPeriods).'.'], 409);
         }
