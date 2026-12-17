@@ -4,11 +4,17 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class GoogleSheetsProductionSync
 {
     public function sync(string $period, ?callable $shouldStop = null): array
+    {
+        return $this->withSyncLock(fn (): array => $this->syncSelectedMonth($period, $shouldStop));
+    }
+
+    private function syncSelectedMonth(string $period, ?callable $shouldStop = null): array
     {
         $parsed = $this->forPeriod($this->readAndParse($period), $period);
         $assertNotStopped = static function () use ($shouldStop): void {
@@ -127,6 +133,88 @@ class GoogleSheetsProductionSync
         $syncedAt = now();
         $this->persistInternalWaPeriods($periods, $syncedAt);
         return ['periods'=>array_column($periods, 'period'),'rows'=>count($periods),'source'=>'Google Sheets · WA COGP-COGS','cost_breakdown_source_status'=>$parsed['sourceStatuses']['DB']['status'],'synced_at'=>$syncedAt->toIso8601String()];
+    }
+
+    /** Refresh the dynamic DB and WA snapshots without touching D365 GL or OVH. */
+    public function syncDynamicSnapshot(): array
+    {
+        return $this->withSyncLock(fn (): array => $this->performDynamicSnapshotSync());
+    }
+
+    private function performDynamicSnapshotSync(): array
+    {
+        $parsed = $this->readAndParse();
+        $statuses = $parsed['sourceStatuses'];
+        $hasDbValues = collect($parsed['monthlyMetrics'])->flatten()->contains(static fn ($value): bool => $value !== null);
+        $dbReady = ($statuses['DB']['status'] ?? null) === 'success' && !empty($parsed['monthlyMetrics']) && $hasDbValues;
+        $waReady = ($statuses['WA COGP-COGS']['status'] ?? null) === 'success' && !empty($parsed['internalWaPeriods']);
+        if (!$dbReady && !$waReady) {
+            throw new RuntimeException('Google Sheets dynamic refresh failed: DB and WA COGP-COGS did not return a usable snapshot.');
+        }
+
+        $periods = array_keys($parsed['monthlyMetrics']);
+        $waPeriods = $parsed['internalWaPeriods'];
+        if (!$dbReady) $waPeriods = $this->preserveExistingCostBreakdowns($waPeriods);
+        $syncedAt = now();
+        DB::transaction(function () use ($parsed, $statuses, $dbReady, $waReady, $periods, $waPeriods, $syncedAt): void {
+            if ($dbReady) {
+                $metricLabels = ['coalGetting'=>'Coal Getting','haulingBuaWp'=>'Hauling BUA to Washing Plant','haulingBuaPort'=>'Hauling BUA to Port','haulingWpPort'=>'Hauling Washing Plant to Port','loadingBuaWp'=>'Loading BUA to Washing Plant','loadingBuaPort'=>'Loading BUA to Port','loadingWpPort'=>'Loading Washing Plant to Port','washFeed'=>'Washing Plant Feed','washReject'=>'Washing Plant Reject','washCoal'=>'Washed Coal','strippingRatio'=>'Stripping Ratio','portLoading'=>'Barging / Port Loading','portToIsp'=>'Port to ISP','ispToTaboneo'=>'ISP to Taboneo','portToTaboneo'=>'Port to Taboneo','wasteRemoval'=>'Waste Removal','topsoil'=>'Topsoil','mud'=>'Mud','blasting'=>'Blasting','freedig'=>'Freedig','miningOperationCost'=>'Mining Operation Cost'];
+                $metricUnits = ['wasteRemoval'=>'Bcm','topsoil'=>'Bcm','mud'=>'Bcm','blasting'=>'Bcm','freedig'=>'Bcm','miningOperationCost'=>'USD'];
+                foreach ($parsed['monthlyMetrics'] as $month=>$metrics) foreach ($metricLabels as $key=>$label) {
+                    DB::table('monthly_metrics')->updateOrInsert(['metric_key'=>$key,'period'=>$month], ['label'=>$label,'unit'=>$metricUnits[$key] ?? 'MT','value'=>$metrics[$key] ?? null,'updated_at'=>$syncedAt,'created_at'=>$syncedAt]);
+                }
+                $summaryRows = [];
+                foreach ($parsed['dbCostSummary'] as $month=>$items) foreach ($items as $item) $summaryRows[] = ['period'=>$month,'entity'=>$item['entity'],'activity'=>$item['activity'],'amount'=>$item['amount'],'currency'=>'USD','created_at'=>$syncedAt,'updated_at'=>$syncedAt];
+                $this->replacePeriodRows('db_cost_summary', $periods, $summaryRows);
+                $this->replacePeriodRows('db_accrual_items', $periods, $parsed['dbAccrualItems']);
+                $this->replacePeriodRows('db_daily_cogp_parameters', $periods, $parsed['dbDailyCogpParameters']);
+                $this->replacePeriodRows('db_mining_breakdown', $periods, $parsed['dbMiningBreakdown']);
+                $this->replacePeriodRows('db_entity_volumes', $periods, $parsed['dbEntityVolumes']);
+                $washRows = $parsed['washCostCategories'];
+                foreach ($washRows as &$row) $row['source_synced_at'] = $syncedAt;
+                unset($row);
+                $this->replacePeriodRows('google_sheets_wash_cost_categories', $periods, $washRows);
+            }
+
+            if ($waReady) {
+                $allocationRows = $parsed['overheadAllocations'];
+                foreach ($allocationRows as &$row) { $row['source_synced_at'] = $syncedAt; $row['created_at'] = $syncedAt; $row['updated_at'] = $syncedAt; }
+                unset($row);
+                if ($allocationRows) DB::table('google_sheets_inventory_cost_allocations')->upsert($allocationRows, ['period'], ['overhead_pool_usd','isp_rent_usd','allocated_bua_usd','allocated_wash_usd','allocated_port_usd','allocated_isp_usd','source_sheet','source_synced_at','updated_at']);
+                $this->persistInternalWaPeriods($waPeriods, $syncedAt);
+            }
+
+            $stored = json_decode((string) DB::table('system_configs')->where('key','sheetsSync')->value('value'), true) ?: [];
+            $stored['dynamic_snapshot'] = [
+                'status'=>($dbReady && $waReady) ? 'success' : 'partial',
+                'synced_at'=>$syncedAt->toIso8601String(),
+                'last_attempt_at'=>$syncedAt->toIso8601String(),
+                'last_successful_at'=>($dbReady && $waReady) ? $syncedAt->toIso8601String() : ($stored['dynamic_snapshot']['last_successful_at'] ?? null),
+                'last_error'=>null,
+                'db_periods'=>$dbReady ? $periods : ($stored['dynamic_snapshot']['db_periods'] ?? []),
+                'wa_periods'=>$waReady ? array_column($waPeriods,'period') : ($stored['dynamic_snapshot']['wa_periods'] ?? []),
+                'source_statuses'=>$statuses,
+                'message'=>($dbReady && $waReady) ? 'DB and WA snapshots refreshed.' : 'Only successful source snapshots were refreshed; previous data for failed sources was retained.',
+            ];
+            DB::table('system_configs')->updateOrInsert(['key'=>'sheetsSync'], ['value'=>json_encode($stored),'updated_at'=>$syncedAt,'created_at'=>$syncedAt]);
+        });
+
+        return ['status'=>($dbReady && $waReady) ? 'success' : 'partial','db_periods'=>$dbReady ? $periods : [],'wa_periods'=>$waReady ? array_column($waPeriods,'period') : [],'source_statuses'=>$statuses,'synced_at'=>$syncedAt->toIso8601String(),'writes'=>['d365_gl'=>false,'ovh'=>false]];
+    }
+
+    private function replacePeriodRows(string $table, array $periods, array $rows): void
+    {
+        if (!$periods) return;
+        DB::table($table)->whereIn('period', $periods)->delete();
+        foreach (array_chunk($rows, 500) as $chunk) if ($chunk) DB::table($table)->insert($chunk);
+    }
+
+    private function withSyncLock(callable $operation): array
+    {
+        $lock = Cache::lock('google-sheets-sync', 1800);
+        if (!$lock->get()) throw new RuntimeException('Google Sheets sync is already running. Wait for it to finish before starting another sync.');
+        try { return $operation(); }
+        finally { $lock->release(); }
     }
 
     private function persistInternalWaPeriods(array $periods, $syncedAt = null, ?string $periodToReplace = null): void
@@ -870,7 +958,9 @@ class GoogleSheetsProductionSync
             }
             $payload['waCostBreakdown'] = $this->parseInternalWaCostBreakdown($dbRows, $period, $payload);
             $signal = ['coalGetting','buaToWP','buaToPort','wpToPort','portToIsp','portSales','ispSales','miningCostUSD','washActivityCostUSD','portLoadingCostUSD','overheadPoolUSD'];
-            if (!array_filter($signal, static fn (string $key): bool => abs((float) $payload[$key]) > 1e-9)) continue;
+            $hasClosing = $this->number($expectedRows['bua']['qty'][$column] ?? null) !== null
+                && $this->number($expectedRows['bua']['value'][$column] ?? null) !== null;
+            if (!array_filter($signal, static fn (string $key): bool => abs((float) $payload[$key]) > 1e-9) && !$hasClosing) continue;
             foreach ([['buaToWP','wpReceipt'],['buaToPort','portReceiptBua'],['wpToPort','portReceiptWp'],['portToIsp','ispReceipt']] as [$out,$in]) {
                 if (abs($payload[$out] - $payload[$in]) > 0.01) throw new RuntimeException("{$period}: WA COGP-COGS transfer {$out} does not reconcile with its receiving location.");
             }

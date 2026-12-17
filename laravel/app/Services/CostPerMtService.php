@@ -113,14 +113,20 @@ class CostPerMtService
         }, $definitions) : array_map(static fn (array $definition): array => [
             'stage'=>$definition[0],'valuationCost'=>null,'operatingCost'=>null,'totalCost'=>null,'metricTons'=>null,'costPerMT'=>null,'costPerTotalMT'=>null,
         ], $definitions);
-        $coal = MonthlyMetric::query()->where('period', $period)->where('metric_key', 'coalGetting')->value('value');
+        $coal = !$inventory['available'] ? null : ($mode === 'ytd'
+            ? array_sum(array_map(static function (array $month): float {
+                $row = collect($month['rows'] ?? [])->first(static fn (array $item): bool => ($item['source'] ?? null) === 'COGP BUA');
+                return (float) ($row['qtyMT'] ?? 0);
+            }, $inventory['buaHistory'] ?? []))
+            : ($inventory['miningProductionMT'] ?? null));
         $internalWarnings = $inventory['validationWarnings'] ?? [];
         $internalWarnings = array_merge($internalWarnings, $inventory['historyIssues'] ?? []);
         if (!empty($inventory['missingPeriods'])) $internalWarnings[] = 'Google Sheets WA COGP-COGS belum tersinkron untuk periode: '.implode(', ', $inventory['missingPeriods']).'.';
         return [
             'currency'=>'USD','amountScale'=>1,'mode'=>$mode,'period'=>$period,'reportType'=>'internal',
             'basisLabel'=>'WA weighted-average available stock','dataSource'=>$inventory['available'] ? 'google-sheets-wa-cogp-cogs' : 'missing-google-sheets-wa-cogp-cogs',
-            'volumeSource'=>'Google Sheets DB','totalVolumeProducedMT'=>$coal === null ? null : (float) $coal,
+            'volumeSource'=>$inventory['miningProductionSource'] ?? 'Google Sheets · WA COGP-COGS',
+            'totalVolumeProducedMT'=>$coal === null ? null : (float) $coal,
             'grandTotalCost'=>null,'overallCostPerMT'=>null,'incompleteVolume'=>false,
             'missingVolumePeriods'=>[],'stageMissingVolumePeriods'=>[],
             'stages'=>$stages,'costByAccountGroup'=>[],

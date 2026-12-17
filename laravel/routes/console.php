@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schedule;
 use App\Jobs\RunD365Sync;
 use App\Models\SystemConfig;
 use App\Services\D365\D365SyncService;
+use App\Services\GoogleSheetsProductionSync;
 use Carbon\Carbon;
 
 Artisan::command('inspire', function () {
@@ -61,3 +62,24 @@ Schedule::call(static function (): void {
         $lock->release();
     }
 })->name('d365-auto-sync-dispatch')->everyMinute()->timezone('Asia/Jakarta')->withoutOverlapping();
+
+Schedule::call(static function (): void {
+    if (!config('services.google_sheets.auto_sync_enabled')) return;
+
+    try {
+        app(GoogleSheetsProductionSync::class)->syncDynamicSnapshot();
+    } catch (Throwable $error) {
+        $alreadyRunning = str_contains($error->getMessage(), 'already running');
+        $metadata = \App\Models\SystemConfig::get('sheetsSync', []);
+        if (!is_array($metadata)) $metadata = [];
+        $previous = is_array($metadata['dynamic_snapshot'] ?? null) ? $metadata['dynamic_snapshot'] : [];
+        $metadata['dynamic_snapshot'] = array_merge($previous, [
+            'status'=>$alreadyRunning ? 'skipped' : 'failed',
+            'last_attempt_at'=>now('Asia/Jakarta')->toIso8601String(),
+            'last_error'=>$alreadyRunning ? null : $error->getMessage(),
+            'message'=>$alreadyRunning ? 'Refresh dilewati karena sinkronisasi Google Sheets lain masih berjalan.' : 'Refresh gagal; snapshot terakhir yang valid tetap digunakan.',
+        ]);
+        \App\Models\SystemConfig::put('sheetsSync', $metadata);
+        if (!$alreadyRunning) report($error);
+    }
+})->name('google-sheets-dynamic-refresh')->everyFiveMinutes()->timezone('Asia/Jakarta')->withoutOverlapping();

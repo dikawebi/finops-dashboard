@@ -133,6 +133,8 @@ class InternalWaInventoryService
             'costSource'=>'WA COGP-COGS','sourceSyncedAt'=>$sourceSyncedAt,
             'ispReportedCostPerMT'=>isset($sourceValues['ispBalanceCostPerMT']) ? (float) $sourceValues['ispBalanceCostPerMT'] : null,
             'ispReportedCostSource'=>'WA COGP-COGS!107:107',
+            'miningProductionMT'=>isset($sourceValues['coalGetting']) ? (float) $sourceValues['coalGetting'] : null,
+            'miningProductionSource'=>'WA COGP-COGS · BUA Mining Inventory & COGP · Production qty',
             'internalWASync'=>['source'=>'Google Sheets · WA COGP-COGS','syncedAt'=>$sourceSyncedAt],
             'internalWPOperational'=>$internalWPOperational,
             'internalWAMovementPeriods'=>$monthsWithData,'internalWAMissingPeriods'=>[],'internalAllocationWarnings'=>[],
@@ -321,6 +323,8 @@ class InternalWaInventoryService
             $actualQty = $stage['endingQtyMT'];
             $actualValue = $stage['endingValueUSD'];
             if ($id === 'kunz' && ($data['shippingApplied'] ?? false)) {
+                // The WA control row reports ISP plus coal still in transit to BAT.
+                // Keep transit as its own stage; combine only for source reconciliation.
                 $actualQty += $stages['transitPort']['endingQtyMT'];
                 $actualValue += $stages['transitPort']['endingValueUSD'];
             }
