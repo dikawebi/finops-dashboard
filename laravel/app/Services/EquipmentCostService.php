@@ -20,9 +20,17 @@ class EquipmentCostService
         $credentials = json_decode(file_get_contents($credentialPath), true, 512, JSON_THROW_ON_ERROR);
         $token = Cache::remember('google_sheets.equipment_token.'.hash('sha256', $credentialStamp.$credentials['client_email']), 3400, fn () => $this->accessToken($credentials));
         $spreadsheet = $config['spreadsheet_id'];
-        $baseSheet = $config['equipment_sheet_name'] ?? 'Inhouse Mining';
+        $baseSheet = $config['equipment_sheet_name'] ?? 'Inhouse Mining - prod';
         $dbSheet = $config['equipment_db_sheet_name'] ?? 'DB';
-        $tickets = $this->readValues($token, $spreadsheet, $baseSheet, 'A1:T1000');
+        try {
+            $tickets = $this->readValues($token, $spreadsheet, $baseSheet, 'A1:T1000');
+        } catch (RuntimeException $exception) {
+            // The workbook tab was renamed; accept the current production tab
+            // when hosting still has the former tab name cached in .env.
+            if ($baseSheet === 'Inhouse Mining - prod' || !preg_match('/HTTP (?:400|404)\b/', $exception->getMessage())) throw $exception;
+            $baseSheet = 'Inhouse Mining - prod';
+            $tickets = $this->readValues($token, $spreadsheet, $baseSheet, 'A1:T1000');
+        }
         $dbRows = $this->readValues($token, $spreadsheet, $dbSheet, 'A1:W1000');
 
         $dbYear = null;
@@ -330,9 +338,9 @@ class EquipmentCostService
             'unmapped' => ['transactionCount'=>$d365UnmappedCount, 'costAmount'=>$d365UnmappedCost],
             'unmappedTransactions' => $d365UnmappedRows,
             'fuelRate' => ['period'=>$period,'usdPerLitre'=>$sheetFuelPrices[$period] ?? null,'source'=>isset($sheetFuelPrices[$period]) ? 'Google Sheets · DB' : 'Unavailable','rateAvailableRows'=>$fuelRowsWithRate,'formula'=>'Fuel estimate = quantity (L) × monthly fuel price (USD/L); actual expense remains reversed D365 CostAmount'],
-            'sources' => ['inventory'=>$livePeriod ? ['available'=>$d365InventoryCount > 0,'source'=>'D365 Inventory Movement Journal Entries (Posted)','transactionCount'=>$d365InventoryCount,'activityMappingAvailable'=>($d365MappedBySheetHeader + $d365MappedByProduction + $d365MappedByCrosswalk + $d365MappedByDimension) > 0,'mappedBySheetHeader'=>$d365MappedBySheetHeader,'mappedByProduction'=>$d365MappedByProduction,'mappedByCrosswalk'=>$d365MappedByCrosswalk,'mappedByDimension'=>$d365MappedByDimension,'unmappedCount'=>$d365UnmappedCount,'currencyCodeAvailable'=>false] : ['available'=>$inventoryAvailable,'path'=>$inventoryAvailable ? basename($inventoryPath) : null], 'production'=>'Google Sheets · Inhouse Mining', 'employeeAndFuel'=>['source'=>'Google Sheets · DB','available'=>$dbPeriodAvailable,'year'=>$dbYear]],
+            'sources' => ['inventory'=>$livePeriod ? ['available'=>$d365InventoryCount > 0,'source'=>'D365 Inventory Movement Journal Entries (Posted)','transactionCount'=>$d365InventoryCount,'activityMappingAvailable'=>($d365MappedBySheetHeader + $d365MappedByProduction + $d365MappedByCrosswalk + $d365MappedByDimension) > 0,'mappedBySheetHeader'=>$d365MappedBySheetHeader,'mappedByProduction'=>$d365MappedByProduction,'mappedByCrosswalk'=>$d365MappedByCrosswalk,'mappedByDimension'=>$d365MappedByDimension,'unmappedCount'=>$d365UnmappedCount,'currencyCodeAvailable'=>false] : ['available'=>$inventoryAvailable,'path'=>$inventoryAvailable ? basename($inventoryPath) : null], 'production'=>'Google Sheets · '.$baseSheet, 'employeeAndFuel'=>['source'=>'Google Sheets · DB','available'=>$dbPeriodAvailable,'year'=>$dbYear]],
             'notes' => array_values(array_filter([
-                $livePeriod ? ($d365InventoryCount > 0 ? "Equipment Cost uses {$d365InventoryCount} posted D365 movement rows. Activity costs use reversed D365 CostAmount for every item group, matching localhost:3000; the monthly fuel rate from Google Sheets · DB is informational for fuel estimates and does not revalue posted costs. ProductGroupId is looked up by ItemNumber; unmatched items remain Unmapped Item Group. Production comes from Google Sheets · Inhouse Mining. Listed loader units follow their sheet activity header first, including units with zero production; other rows use unit-month production matching, reviewed crosswalk, then D365 Activity dimension. {$d365UnmappedCount} transactions remain Unmapped. CurrencyCode is not supplied by the movement entity; dashboard values remain in USD." : 'No posted D365 Inventory Movement Journal Entries are staged for this period. Equipment Cost does not use the legacy inventory snapshot after September 2026.') : ($inventoryAvailable ? null : 'Inventory transaction snapshot is missing. Production and DB references loaded, but inventory cost and item group values are withheld until data/equipment_inventory.json is provided.'),
+                $livePeriod ? ($d365InventoryCount > 0 ? "Equipment Cost uses {$d365InventoryCount} posted D365 movement rows. Activity costs use reversed D365 CostAmount for every item group, matching localhost:3000; the monthly fuel rate from Google Sheets · DB is informational for fuel estimates and does not revalue posted costs. ProductGroupId is looked up by ItemNumber; unmatched items remain Unmapped Item Group. Production comes from Google Sheets · {$baseSheet}. Listed loader units follow their sheet activity header first, including units with zero production; other rows use unit-month production matching, reviewed crosswalk, then D365 Activity dimension. {$d365UnmappedCount} transactions remain Unmapped. CurrencyCode is not supplied by the movement entity; dashboard values remain in USD." : 'No posted D365 Inventory Movement Journal Entries are staged for this period. Equipment Cost does not use the legacy inventory snapshot after September 2026.') : ($inventoryAvailable ? null : 'Inventory transaction snapshot is missing. Production and DB references loaded, but inventory cost and item group values are withheld until data/equipment_inventory.json is provided.'),
                 !isset($sheetFuelPrices[$period]) ? "Google Sheets · DB has no USD/L fuel price for {$period}; actual D365 CostAmount remains the reported expense." : "Fuel price for {$period}: {$sheetFuelPrices[$period]} USD/L from Google Sheets · DB; available for fuel estimates, with actual expenses retained from D365 CostAmount.",
                 $dbPeriodAvailable ? null : 'Fuel price and Employee Cost are unavailable because the DB sheet year does not match the selected period.',
             ])),
@@ -344,7 +352,10 @@ class EquipmentCostService
         $range = "'".str_replace("'", "''", $sheet)."'!{$range}";
         $url = 'https://sheets.googleapis.com/v4/spreadsheets/'.rawurlencode($spreadsheet).'/values/'.rawurlencode($range);
         $response = Http::withToken($token)->timeout(60)->get($url, ['valueRenderOption'=>'UNFORMATTED_VALUE']);
-        if ($response->failed()) throw new RuntimeException("Google Sheets gagal membaca {$sheet}: HTTP ".$response->status().'.');
+        if ($response->failed()) {
+            $message = (string) $response->json('error.message', '');
+            throw new RuntimeException("Google Sheets gagal membaca {$sheet}: HTTP ".$response->status().($message !== '' ? ' · '.$message : '.'));
+        }
         return $response->json('values', []);
     }
 

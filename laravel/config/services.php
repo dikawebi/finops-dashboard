@@ -53,7 +53,7 @@ return [
         'gid' => env('GOOGLE_SHEETS_GID', '298998208'),
         'auto_sync_enabled' => (bool) env('GOOGLE_SHEETS_AUTO_SYNC_ENABLED', false),
         'auto_sync_interval_minutes' => 5,
-        'equipment_sheet_name' => env('GOOGLE_SHEETS_EQUIPMENT_SHEET_NAME', 'Inhouse Mining'),
+        'equipment_sheet_name' => env('GOOGLE_SHEETS_EQUIPMENT_SHEET_NAME', 'Inhouse Mining - prod'),
         'equipment_db_sheet_name' => env('GOOGLE_SHEETS_EQUIPMENT_DB_SHEET_NAME', 'DB'),
         'equipment_inventory_path' => env('EQUIPMENT_INVENTORY_PATH', base_path('../data/equipment_inventory.json')),
     ],
