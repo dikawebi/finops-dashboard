@@ -369,6 +369,12 @@ class InventoryValuationService
         $shippingService = app(PortMovementService::class);
         $shippingSource = $shippingService->summary($period, 'mtd');
         $shipping = $shippingService->reconciledTransfers($period, $qty['transitPort'], $qty['transitKunz'], $qty['transitDirectPort']);
+        if ($shipping !== null) {
+            $shippingSource ??= [];
+            $shippingSource['directDeparture'] = $shipping['directDeparture'];
+            $shippingSource['reported']['directDeparture'] = true;
+            $shippingSource['reportedDays']['directDeparture'] = max(1, (int) ($shippingSource['reportedDays']['directDeparture'] ?? 0));
+        }
         if ($shipping !== null) $barging = $shipping['departPort'];
         elseif ($period >= '2026-11') $barging = 0.0;
         $bargingValue = $barging * $portRate;

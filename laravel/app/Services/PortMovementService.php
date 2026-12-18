@@ -18,33 +18,42 @@ class PortMovementService
         $s = $this->summary($period, 'mtd', $openingIspTransit, $openingDirectTransit);
         if (!$s || !is_numeric($s['departPort'] ?? null)) return null;
 
-        // BA, BB, BC, BD, BE and BF are period movement volumes. Keep them
-        // separate from the carried opening balances when reconciling the month.
+        // BA, BB, BC and BD are period movements. BE and BF are closing-balance
+        // controls, so summary() keeps the latest reported value for those fields.
         $directSales = (float) ($s['portTransitSalesMT'] ?? 0.0);
         $ispSales = (float) ($s['ispTransitSalesMT'] ?? 0.0);
-        // BF is the direct BP Port transit closing balance. Back-solve its
-        // dispatch from opening stock and sales; do not sum BF as new volume.
-        if (is_numeric($s['direct'] ?? null)) {
+        $bbReported = is_numeric($s['bat'] ?? null);
+        $bfReported = is_numeric($s['direct'] ?? null);
+
+        // BB is the explicit dispatch to BAT. If BA is also present, its
+        // remainder is the direct BP Port route. BF is only a fallback when
+        // the explicit BB movement is missing; it must not override BB.
+        if ($bbReported) {
+            $batDeparture = (float) $s['bat'];
+            $directDeparture = $s['directDeparture'] ?? null;
+            if (!is_numeric($directDeparture)) return null;
+            $directDeparture = (float) $directDeparture;
+        } elseif ($bfReported) {
             $directDeparture = (float) $s['direct'] - $openingDirectTransit + $directSales;
-        } elseif (is_numeric($s['bat'] ?? null)) {
-            $directDeparture = $s['departPort'] - (float) $s['bat'];
+            $batDeparture = (float) $s['departPort'] - $directDeparture;
         } else {
             return null;
         }
-        $batDeparture = $s['departPort'] - $directDeparture;
         if ($directDeparture < -0.001 || $batDeparture < -0.001) return null;
         $arriveIsp = is_numeric($s['arriveIsp'] ?? null) ? (float) $s['arriveIsp'] : 0.0;
         $departIsp = is_numeric($s['departIsp'] ?? null) ? (float) $s['departIsp'] : 0.0;
         $batClosing = $openingBat + $batDeparture - $arriveIsp;
         $ispTransitClosing = $openingIspTransit + $departIsp - $ispSales;
-        if (is_numeric($s['bat'] ?? null) && abs($batClosing - $s['bat']) > 0.001) return null;
+        // BE and BF are closing-balance checks, not additional receipts.
         if (is_numeric($s['ispTransit'] ?? null) && abs($ispTransitClosing - $s['ispTransit']) > 0.001) return null;
+        $directClosing = $openingDirectTransit + $directDeparture - $directSales;
+        if ($bbReported && $bfReported && abs($directClosing - (float) $s['direct']) > 0.001) return null;
         return array_merge($s, [
             'arriveIsp'=>$arriveIsp,
             'departIsp'=>$departIsp,
             'batClosing'=>$batClosing,
             'ispTransitClosing'=>$ispTransitClosing,
-            'directClosing'=>$openingDirectTransit + $directDeparture - $directSales,
+            'directClosing'=>$directClosing,
             'directDeparture'=>max(0, $directDeparture),
             'batDeparture'=>max(0, $batDeparture),
             'portTransitSalesMT'=>(float) ($s['portTransitSalesMT'] ?? 0),
@@ -76,6 +85,9 @@ class PortMovementService
             foreach (['departPort','bat','arriveIsp','departIsp','ispTransit','direct','sales','price'] as $field) {
                 $reported[$field] = array_key_exists($field, $day) && is_numeric($day[$field]);
             }
+            $dailyDirectDeparture = is_numeric($day['departPort'] ?? null) && is_numeric($day['bat'] ?? null)
+                ? (float) $day['departPort'] - (float) $day['bat'] : null;
+            $reported['directDeparture'] = $dailyDirectDeparture !== null && $dailyDirectDeparture >= -0.001;
             $portDispatch = is_numeric($day['departPort'] ?? null) && is_numeric($day['bat'] ?? null)
                 ? max(0.0, (float) $day['departPort'] - (float) $day['bat']) : 0.0;
             if (is_numeric($day['departPort'] ?? null) && is_numeric($day['bat'] ?? null)) $directBalance += $portDispatch;
@@ -101,6 +113,7 @@ class PortMovementService
             $ispBalance -= $ispTransitSales;
             $summary['daily'][] = array_merge([
                 'date'=>$date,'reported'=>$reported,'qty'=>$day['sales'] ?? null,'revenue'=>null,
+                'directDeparture'=>$reported['directDeparture'] ? max(0.0, $dailyDirectDeparture) : null,
                 'portTransitSalesMT'=>$portTransitSales,'ispTransitSalesMT'=>$ispTransitSales,
                 'unallocatedSalesMT'=>$unallocatedSales,
             ], $day);
@@ -110,12 +123,34 @@ class PortMovementService
             $numbers = array_filter($valuesFor($field), 'is_numeric');
             $summary[$field] = $numbers ? array_sum($numbers) : null;
         }
-        foreach (['bat','ispTransit','direct'] as $field) {
+        // BB is a dated dispatch movement and is summed. BE and BF are
+        // inventory balance controls: carry the last reported value only.
+        foreach (['bat'] as $field) {
             $numbers = array_filter($valuesFor($field), 'is_numeric');
             $summary[$field] = $numbers ? array_sum($numbers) : null;
         }
+        foreach (['ispTransit','direct'] as $field) {
+            $numbers = array_values(array_filter($valuesFor($field), 'is_numeric'));
+            $summary[$field] = $numbers ? $numbers[array_key_last($numbers)] : null;
+        }
         foreach (['portTransitSalesMT','ispTransitSalesMT','unallocatedSalesMT'] as $field) {
             $summary[$field] = array_sum(array_column($summary['daily'], $field));
+        }
+        $pairedDispatchDays = array_filter($summary['daily'], static fn (array $day): bool =>
+            is_numeric($day['departPort'] ?? null) && is_numeric($day['bat'] ?? null)
+        );
+        $dispatchSourceDays = array_filter($summary['daily'], static fn (array $day): bool =>
+            is_numeric($day['departPort'] ?? null) || is_numeric($day['bat'] ?? null)
+        );
+        $bbReportedDays = count(array_filter($valuesFor('bat'), 'is_numeric'));
+        $summary['directDeparture'] = null;
+        if ($bbReportedDays > 0 && count($pairedDispatchDays) === count($dispatchSourceDays) && $dispatchSourceDays) {
+            $summary['directDeparture'] = array_sum(array_map(
+                static fn (array $day): float => (float) $day['departPort'] - (float) $day['bat'],
+                $pairedDispatchDays
+            ));
+        } elseif ($bbReportedDays === 0 && is_numeric($summary['direct'] ?? null)) {
+            $summary['directDeparture'] = (float) $summary['direct'] - $openingDirectTransit + (float) $summary['portTransitSalesMT'];
         }
         $summary['sourceDays'] = count($days);
         foreach (['departPort','bat','arriveIsp','departIsp','ispTransit','direct','sales'] as $field) {
@@ -123,6 +158,10 @@ class PortMovementService
             $summary['reportedDays'][$field] = $reportedDays;
             $summary['reported'][$field] = $summary['sourceDays'] > 0 && $reportedDays === $summary['sourceDays'];
         }
+        $summary['reportedDays']['directDeparture'] = count($pairedDispatchDays);
+        $summary['reported']['directDeparture'] = is_numeric($summary['directDeparture'] ?? null)
+            && (float) $summary['directDeparture'] >= -0.001
+            && ($bbReportedDays === 0 || count($pairedDispatchDays) === count($dispatchSourceDays));
         $revenue = 0;
         $priced = true;
         foreach ($days as $date=>$day) {
