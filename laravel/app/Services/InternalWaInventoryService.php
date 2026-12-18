@@ -122,6 +122,22 @@ class InternalWaInventoryService
         $monthsWithData = array_values(array_filter($requiredPeriods, static fn (string $month): bool => isset($payloads[$month])));
         $warningList = array_values(array_unique($validationWarnings));
         $sourceValues = $payloads[$period];
+        $shippingSource = $shippingService->summary($period, $mode);
+        $transitPeriods = $mode === 'ytd'
+            ? array_values(array_filter($requiredPeriods, static fn (string $month): bool => $month >= '2026-11'))
+            : ($period >= '2026-11' ? [$period] : []);
+        $ispTransitSales = [];
+        foreach ($transitPeriods as $month) {
+            $value = $payloads[$month]['transitKunzSales'] ?? null;
+            if (!is_numeric($value)) { $ispTransitSales = []; break; }
+            $ispTransitSales[] = (float) $value;
+        }
+        $shippingSource['ispTransitSalesMT'] = count($ispTransitSales) === count($transitPeriods) && $transitPeriods
+            ? array_sum($ispTransitSales)
+            : null;
+        $shippingSource['directTransitSalesMT'] = null;
+        $shippingSource['reported']['ispTransitSalesMT'] = $shippingSource['ispTransitSalesMT'] !== null;
+        $shippingSource['reported']['directTransitSalesMT'] = false;
         $portRouteCost = (float) $sourceValues['portDirectRouteCostUSD'] + (float) $sourceValues['portWpRouteCostUSD'];
         $waCosts = $this->costBreakdown($payloads, $mode === 'ytd' ? $requiredPeriods : [$period], $approvedReference);
 
@@ -140,6 +156,7 @@ class InternalWaInventoryService
             'internalWAMovementPeriods'=>$monthsWithData,'internalWAMissingPeriods'=>[],'internalAllocationWarnings'=>[],
             'modelOpeningBalances'=>$modelOpeningBalances,'openingSource'=>'google-sheets-wa-cogp-cogs',
             'stages'=>$displayStages,'history'=>$history,'shippingApplied'=>end($history)['shippingApplied'] ?? false,
+            'shippingSource'=>$shippingSource,
             'approvedReference'=>['source'=>$approvedReference['source'] ?? null,'periods'=>array_values(array_intersect($requiredPeriods, array_keys($approvedReference['periods'] ?? [])))],
             'totalEndingQtyMT'=>$current['totalEndingQtyMT'],'totalEndingValueUSD'=>$current['totalEndingValueUSD'],
             'overallAvgRateUSD'=>$current['totalEndingQtyMT'] ? $current['totalEndingValueUSD'] / $current['totalEndingQtyMT'] : 0,

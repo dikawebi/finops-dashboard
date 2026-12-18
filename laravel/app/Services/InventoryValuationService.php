@@ -366,7 +366,9 @@ class InventoryValuationService
         $portAvailableValue = $amount['port'];
         $availableSnapshots['port'] = ['qty'=>$portAvailableQty,'value'=>$portAvailableValue];
         $portRate = $portAvailableQty > 0 ? $portAvailableValue / $portAvailableQty : 0;
-        $shipping = app(PortMovementService::class)->reconciledTransfers($period, $qty['transitPort'], $qty['transitKunz'], $qty['transitDirectPort']);
+        $shippingService = app(PortMovementService::class);
+        $shippingSource = $shippingService->summary($period, 'mtd');
+        $shipping = $shippingService->reconciledTransfers($period, $qty['transitPort'], $qty['transitKunz'], $qty['transitDirectPort']);
         if ($shipping !== null) $barging = $shipping['departPort'];
         elseif ($period >= '2026-11') $barging = 0.0;
         $bargingValue = $barging * $portRate;
@@ -464,6 +466,7 @@ class InventoryValuationService
         }
         $included = $stages->filter(fn ($s) => ($s['includedInQuantityTotal'] ?? true) !== false);
         $template['shippingApplied'] = $shipping !== null;
+        $template['shippingSource'] = $shippingSource;
         $template['stages'] = $stages->values()->all();
         $template['periodKey'] = $period;
         $template['period'] = $period;
@@ -602,6 +605,7 @@ class InventoryValuationService
             }
         }
         $ytd['shippingApplied'] = $currentMonth['shippingApplied'] ?? false;
+        $ytd['shippingSource'] = app(PortMovementService::class)->summary($period, 'ytd');
         return $ytd;
     }
 

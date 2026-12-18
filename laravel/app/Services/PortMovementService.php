@@ -57,13 +57,27 @@ class PortMovementService
             $days[$row->production_date][$row->metric] = $row->value === null ? null : (float) $row->value;
         }
         $summary = ['mode'=>$mode,'from'=>$start,'through'=>$end,'daily'=>[]];
+        foreach ($days as $date => $day) {
+            $reported = [];
+            foreach (['departPort','bat','arriveIsp','departIsp','ispTransit','direct','sales','price'] as $field) {
+                $reported[$field] = array_key_exists($field, $day) && is_numeric($day[$field]);
+            }
+            $summary['daily'][] = array_merge(['date'=>$date,'reported'=>$reported,'qty'=>$day['sales'] ?? null,'revenue'=>null], $day);
+        }
+        $valuesFor = static fn (string $field): array => array_map(static fn (array $day) => $day[$field] ?? null, array_values($days));
         foreach (['departPort','arriveIsp','departIsp','sales'] as $field) {
-            $numbers = array_filter(array_column($days,$field), 'is_numeric');
+            $numbers = array_filter($valuesFor($field), 'is_numeric');
             $summary[$field] = $numbers ? array_sum($numbers) : null;
         }
         foreach (['bat','ispTransit','direct'] as $field) {
-            $numbers = array_filter(array_column($days, $field), 'is_numeric');
+            $numbers = array_filter($valuesFor($field), 'is_numeric');
             $summary[$field] = $numbers ? array_sum($numbers) : null;
+        }
+        $summary['sourceDays'] = count($days);
+        foreach (['departPort','bat','arriveIsp','departIsp','ispTransit','direct','sales'] as $field) {
+            $reportedDays = count(array_filter($valuesFor($field), 'is_numeric'));
+            $summary['reportedDays'][$field] = $reportedDays;
+            $summary['reported'][$field] = $summary['sourceDays'] > 0 && $reportedDays === $summary['sourceDays'];
         }
         $revenue = 0;
         $priced = true;
@@ -72,7 +86,7 @@ class PortMovementService
             $amount = isset($day['price']) ? $day['sales'] * $day['price'] : null;
             if ($amount === null) $priced = false;
             $revenue += $amount ?? 0;
-            $summary['daily'][] = ['date'=>$date,'qty'=>$day['sales'],'revenue'=>$amount];
+            $summary['daily'][array_search($date, array_column($summary['daily'], 'date'), true)]['revenue'] = $amount;
         }
         $summary['revenue'] = $priced && $summary['sales'] !== null ? $revenue : null;
         return $summary;

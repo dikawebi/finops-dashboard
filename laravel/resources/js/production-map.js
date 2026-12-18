@@ -162,22 +162,33 @@ export function mountProductionMap(panel, options) {
     }
     map.append(routes);
     map.insertAdjacentHTML('beforeend', '<svg class="production-shipping" viewBox="0 0 1672 941" aria-label="Three separated river routes: direct ship from BP Port to Mother Vessel, barge from BP Port to ISP, and barge from ISP to Mother Vessel"><defs><marker id="production-ship-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#75e7ff"/></marker><marker id="production-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker><marker id="production-isp-barge-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff9bd5"/></marker></defs><path d="M430 854 C760 887 1200 862 1570 792" fill="none" stroke="#75e7ff" stroke-width="4" stroke-dasharray="12 9" marker-end="url(#production-ship-arrow)"/><path d="M465 818 C690 842 930 823 1160 790" fill="none" stroke="#ffd166" stroke-width="4" stroke-dasharray="9 8" marker-end="url(#production-barge-arrow)"/><path d="M1205 778 C1325 776 1450 758 1570 735" fill="none" stroke="#ff9bd5" stroke-width="4" stroke-dasharray="8 8" marker-end="url(#production-isp-barge-arrow)"/></svg>');
-    if (options.inventory.shipping) {
-        for (const [id, label, key] of [['transitPort', 'BAT transit', 'bat'], ['transitKunz', 'ISP transit', 'ispTransit'], ['transitDirectPort', 'BP Port transit', 'direct']]) {
-            const balance = options.stages.find(stage => stage.id === id)?.endingQtyMT;
-            const reported = options.inventory.shipping[key];
-            const reconciled = options.inventory.shippingApplied && reported != null && balance != null;
-            const marker = document.createElement('span');
-            marker.className = 'production-transit-marker ' + id + (reconciled ? '' : ' is-pending') + (reconciled && Number(balance) === 0 ? ' empty' : '');
-            marker.setAttribute('aria-label', reconciled
-                ? `${label}: closing transit balance ${options.qty(balance)} MT`
-                : `${label}: closing transit balance is awaiting reconciliation`);
-            marker.title = reconciled
-                ? `${label} · closing balance ${options.qty(balance)} MT`
-                : `${label} · balance belum direkonsiliasi; tidak ditampilkan sebagai stok terverifikasi`;
-            marker.innerHTML = '<span><b>' + label + '</b><small>' + (reconciled ? options.qty(balance) + ' MT' : 'Awaiting reconciliation') + '</small></span>';
-            map.append(marker);
-        }
+    for (const [key, id, label] of [['bat','transitPort','BAT Transit'],['isp','transitKunz','ISP Transit'],['direct','transitDirectPort','Direct Transit']]) {
+        const stage = options.stages.find(entry => entry.id === id);
+        const marker = document.createElement('details');
+        marker.className = `production-transit-card ${id}`;
+        marker.dataset.transitCard = key;
+        const summary = document.createElement('summary');
+        const title = document.createElement('span'); title.textContent = label;
+        const value = document.createElement('small');
+        const shippingSource = options.inventory?.shippingSource;
+        if (document.getElementById('overview-date-mode')?.value === 'daily') {
+            const date = document.getElementById('overview-date')?.value;
+            const daily = shippingSource?.daily?.find(row => row.date === date);
+            const metric = key === 'bat' ? 'bat' : key === 'isp' ? 'departIsp' : 'direct';
+            const dailyQty = daily?.reported?.[metric] ? daily[metric] : null;
+            value.textContent = dailyQty == null ? 'Daily movement not reported' : `${options.qty(Number(dailyQty))} MT movement`;
+        } else if (stage?.endingQtyMT != null && Number.isFinite(Number(stage.endingQtyMT)) && (
+            key === 'bat'
+                ? shippingSource?.reported?.bat || Number(shippingSource?.reportedDays?.bat || 0) > 0 || shippingSource?.reported?.arriveIsp || Number(shippingSource?.reportedDays?.arriveIsp || 0) > 0
+                : key === 'isp'
+                    ? shippingSource?.reported?.departIsp || Number(shippingSource?.reportedDays?.departIsp || 0) > 0 || shippingSource?.reported?.ispTransitSalesMT
+                    : shippingSource?.reported?.direct || Number(shippingSource?.reportedDays?.direct || 0) > 0
+        )) {
+            value.textContent = `Check source · ${options.qty(Number(stage.endingQtyMT))} MT · USD ${options.flowRate(Number(stage.endingRateUSD || 0))}/MT`;
+        } else value.textContent = 'Awaiting source data';
+        summary.append(title, value);
+        marker.append(summary);
+        map.append(marker);
     }
     const shippingLegend = document.createElement('div');
     shippingLegend.className = 'production-shipping-legend';
@@ -198,12 +209,12 @@ export function mountProductionMap(panel, options) {
 function attachMapPopover(panel, map, options) {
     const popup = panel.querySelector('.overview-flow-detail');
     popup.hidden = false;
-    popup.setAttribute('popover', 'auto');
+    popup.setAttribute('popover', 'manual');
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', 'Production details');
     popup.id = 'production-location-detail';
     popup.classList.add('production-detail-popover');
-    let active = null, pinned = false, timer, listeners, revision = 0;
+    let active = null, pinned = false, clickedItem = null, timer, listeners, revision = 0;
     let costsPromise;
     let matrixPromise;
     const matchingDetails = async item => {
@@ -219,6 +230,117 @@ function attachMapPopover(panel, map, options) {
                 : row.sourceMonths?.[period] ?? row.months?.[period]);
             return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
         };
+        if (item.dataset.transitCard) {
+            const key = item.dataset.transitCard;
+            const config = {
+                bat: { title:'BAT Transit', stageId:'transitPort', inbound:'bat', outbound:'arriveIsp', adjustment:'BAT adjustment' },
+                isp: { title:'ISP Transit', stageId:'transitKunz', inbound:'departIsp', adjustment:'ISP transit adjustment' },
+                direct: { title:'Direct Transit', stageId:'transitDirectPort', inbound:'direct', adjustment:'Direct transit adjustment' },
+            }[key];
+            if (!config) return null;
+            const source = options.inventory?.shippingSource;
+            const stage = stock(config.stageId);
+            const raw = source || {};
+            const coverageComplete = mode !== 'ytd' || (raw.from && raw.from <= `${period.slice(0, 4)}-01-01`);
+            const has = field => raw.reported?.[field] === true && Number.isFinite(Number(raw[field]));
+            const showQty = value => value == null || !Number.isFinite(Number(value)) ? 'Not reported' : `${detailQty(Number(value))} MT`;
+            const sourceQty = field => {
+                if (!Number.isFinite(Number(raw[field])) || raw[field] == null) return 'Not reported';
+                if (has(field)) return showQty(raw[field]);
+                return Number(raw.reportedDays?.[field] || 0) > 0 ? `Partial · ${showQty(raw[field])}` : 'Not reported';
+            };
+            const adjustments = (stage?.rows || []).filter(row => row.type === 'adjustment' || row.source === 'manual_input');
+            const adjustmentQty = adjustments.length
+                ? adjustments.reduce((sum, row) => sum + (Number.isFinite(Number(row.qtyMT)) ? Number(row.qtyMT) : 0), 0)
+                : 0;
+            const adjustmentReported = adjustments.length > 0;
+            const closing = Number.isFinite(Number(stage?.endingQtyMT)) ? Number(stage.endingQtyMT) : null;
+            const opening = Number.isFinite(Number(stage?.beginningQtyMT)) ? Number(stage.beginningQtyMT) : null;
+            const routeSales = key === 'isp' ? raw.ispTransitSalesMT : key === 'direct' ? raw.directTransitSalesMT : 0;
+            const routeSalesAvailable = key === 'bat' || (key === 'isp' && raw.reported?.ispTransitSalesMT === true) || (key === 'direct' && raw.reported?.directTransitSalesMT === true);
+            const movementIn = key === 'bat' ? raw.bat : key === 'isp' ? raw.departIsp : raw.direct;
+            const movementInAvailable = key === 'bat' ? has('bat') : key === 'isp' ? has('departIsp') : has('direct');
+            const movementOut = key === 'bat' ? raw.arriveIsp : routeSales;
+            const movementOutAvailable = key === 'bat' ? has('arriveIsp') : routeSalesAvailable;
+            const expectedClosing = coverageComplete && opening !== null && movementInAvailable && movementOutAvailable
+                ? opening + Number(movementIn) - Number(movementOut) + adjustmentQty
+                : null;
+            const discrepancy = expectedClosing !== null && closing !== null ? closing - expectedClosing : null;
+            const reconciled = discrepancy !== null && Math.abs(discrepancy) <= 0.05;
+            const controlRows = [];
+            const movementRows = [];
+            const dailyMode = document.getElementById('overview-date-mode')?.value === 'daily';
+            if (dailyMode) {
+                const selectedDate = document.getElementById('overview-date')?.value;
+                const daily = (raw.daily || []).find(row => row.date === selectedDate);
+                const dailyValue = field => daily?.reported?.[field] && Number.isFinite(Number(daily[field])) ? Number(daily[field]) : null;
+                const dailyFields = key === 'bat'
+                    ? [['Sent to BAT (BB)','bat'],['Loaded ISP (BC)','arriveIsp'],['Barging Port control (BA)','departPort']]
+                    : key === 'isp'
+                        ? [['Barging ISP (BD)','departIsp'],['BE duplicate/control','ispTransit'],['Total Sales (BG; route allocation unavailable)','sales']]
+                        : [['Direct transfer from BP Port (BF)','direct'],['Total Sales (BG; direct route allocation unavailable)','sales']];
+                dailyFields.forEach(([label, field]) => movementRows.push([label, showQty(dailyValue(field))]));
+                const dateLabel = selectedDate ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-GB', {day:'2-digit',month:'short',year:'numeric'}) : 'selected date';
+                return {
+                    title:`${config.title} — Daily movement`,
+                    sections:[{title:dateLabel,rows:movementRows}],
+                    note:'Daily view shows only movements reported for the selected date. The daily opening and closing transit balance are not available from this source; no daily balance is inferred.'+
+                        (daily ? '' : ' No movement row was synced for this date.'),
+                };
+            }
+            const periodLabel = mode === 'ytd' ? `YTD through ${period}` : period;
+            if (key === 'bat') {
+                controlRows.push(['Barging Port control (BA)', sourceQty('departPort')]);
+                movementRows.push(['Opening balance', showQty(opening)]);
+                movementRows.push(['Sent to BAT (BB)', sourceQty('bat')]);
+                movementRows.push(['Loaded ISP (BC)', sourceQty('arriveIsp')]);
+            } else if (key === 'isp') {
+                movementRows.push(['Opening balance', showQty(opening)]);
+                movementRows.push(['Barging ISP (BD)', sourceQty('departIsp')]);
+                movementRows.push(['BE duplicate/control (counted once)', sourceQty('ispTransit')]);
+                movementRows.push(['Sales charged to ISP transit', showQty(routeSalesAvailable ? routeSales : null)]);
+                controlRows.push(['Total Sales (BG; not route-allocated)', sourceQty('sales')]);
+            } else {
+                movementRows.push(['Opening balance', showQty(opening)]);
+                movementRows.push(['Direct transfer from BP Port (BF)', sourceQty('direct')]);
+                movementRows.push(['Sales charged to Direct Transit', showQty(routeSalesAvailable ? routeSales : null)]);
+                controlRows.push(['Total Sales (BG; not route-allocated)', sourceQty('sales')]);
+            }
+            if (adjustmentReported) adjustments.forEach(row => movementRows.push([row.label || config.adjustment, showQty(row.qtyMT)]));
+            else movementRows.push([config.adjustment, '0 MT · no recorded adjustment rows']);
+            const formula = key === 'bat'
+                ? 'Opening + BB − BC + adjustments'
+                : key === 'isp'
+                    ? 'Opening + BD − ISP-routed sales + adjustments (BE is the same movement as BD)'
+                    : 'Opening + BF − Direct-routed sales + adjustments';
+            movementRows.push(['Closing from documented formula', showQty(expectedClosing)]);
+            movementRows.push(['Inventory roll-forward closing', showQty(closing)]);
+            if (discrepancy !== null) movementRows.push(['Difference (roll-forward − documented formula)', showQty(discrepancy)]);
+            const status = reconciled ? 'Reconciled' : expectedClosing === null ? 'Awaiting source reconciliation' : 'Needs reconciliation';
+            const requiredMovementFields = key === 'bat' ? ['bat','arriveIsp'] : key === 'isp' ? ['departIsp','ispTransit'] : ['direct'];
+            const partialMovement = requiredMovementFields.some(field => Number(raw.reportedDays?.[field] || 0) > 0 && !raw.reported?.[field]);
+            const sourceNote = mode === 'ytd' && !coverageComplete
+                ? `Transit movement source coverage starts ${raw.from || 'after the beginning of the year'}; a full YTD closing cannot be calculated from the available source range.`
+                : partialMovement
+                    ? 'Some required movement values are partial across reported source days; incomplete movements are not treated as a verified closing.'
+                : key === 'isp' && !routeSalesAvailable
+                ? 'Sales BG is only available as a total; the source does not identify the portion charged to ISP Transit.'
+                    : key === 'isp'
+                        ? 'ISP-routed sales are read from the synchronized WA inventory movement; total Sales BG is shown separately because it is not route-attributed in the movement table.'
+                    : key === 'direct' && !routeSalesAvailable
+                    ? 'The synced movement source does not provide route-attributed Direct Transit sales.'
+                    : key === 'bat' && has('departPort') && has('bat') && Math.abs(Number(raw.departPort) - Number(raw.bat)) > 0.05
+                        ? 'BA and BB differ. BA is shown as a BP Port departure control; the documented BAT formula uses BB.'
+                        : 'Movement values are from synced Google Sheets Produksi; inventory balance and rate are from the selected report inventory response.';
+            return {
+                title:`${config.title} — ${status}`,
+                sections:[
+                    {title:`${periodLabel} · ${formula}`,rows:movementRows},
+                    ...(controlRows.length ? [{title:'Control figures',rows:controlRows}] : []),
+                ],
+                note:`Source status: ${status}. ${sourceNote} ${options.inventory?.shippingApplied ? 'The existing inventory roll-forward applied its current movement logic.' : 'The existing inventory roll-forward did not apply the shipping movements.'} USD/MT: ${stage?.endingRateUSD != null && Number.isFinite(Number(stage.endingRateUSD)) && closing !== null ? `USD ${flowRate(Number(stage.endingRateUSD))} / MT from the inventory response.` : 'not available.'}`,
+            };
+        }
         const ledgerRows = stageIds => stageIds.flatMap(id => {
             const stage = stock(id);
             return (stage?.rows || []).map(row => [
@@ -422,7 +544,7 @@ function attachMapPopover(panel, map, options) {
             popup.scrollTop = 0;
             listeners?.abort();
             if (active) { active.open = false; active.querySelector('summary').setAttribute('aria-expanded', 'false'); }
-            active = null; pinned = false;
+            active = null; pinned = false; clickedItem = null;
             return;
         }
         if (popup.matches(':popover-open')) popup.hidePopover();
@@ -519,6 +641,9 @@ function attachMapPopover(panel, map, options) {
         if (!matchMedia('(max-width: 760px)').matches && !popup.matches(':popover-open')) popup.showPopover();
         position();
         listeners?.abort(); listeners = new AbortController();
+        document.addEventListener('pointerdown', event => {
+            if (active && !popup.contains(event.target) && !active.contains(event.target)) close();
+        }, { signal: listeners.signal, capture: true });
         window.addEventListener('resize', position, { signal: listeners.signal });
         window.addEventListener('scroll', position, { capture: true, signal: listeners.signal });
     };
@@ -530,7 +655,7 @@ function attachMapPopover(panel, map, options) {
             if (popup.classList.contains('is-mobile-open')) return;
             listeners?.abort(); clearTimeout(timer);
             if (active) { active.open = false; active.querySelector('summary').setAttribute('aria-expanded', 'false'); }
-            active = null; pinned = false;
+            active = null; pinned = false; clickedItem = null;
         }
     });
     map.querySelectorAll('details').forEach(item => {
@@ -539,7 +664,9 @@ function attachMapPopover(panel, map, options) {
         summary.setAttribute('aria-expanded', 'false');
         summary.addEventListener('click', event => {
             event.preventDefault();
-            if (active === item && pinned) close(); else show(item, true);
+            if (clickedItem === item) { close(); return; }
+            clickedItem = item;
+            show(item, true);
         });
         summary.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(item); });
         summary.addEventListener('pointerleave', deferClose);
