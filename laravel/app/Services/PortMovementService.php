@@ -139,16 +139,12 @@ class PortMovementService
         $pairedDispatchDays = array_filter($summary['daily'], static fn (array $day): bool =>
             is_numeric($day['departPort'] ?? null) && is_numeric($day['bat'] ?? null)
         );
-        $dispatchSourceDays = array_filter($summary['daily'], static fn (array $day): bool =>
-            is_numeric($day['departPort'] ?? null) || is_numeric($day['bat'] ?? null)
-        );
         $bbReportedDays = count(array_filter($valuesFor('bat'), 'is_numeric'));
         $summary['directDeparture'] = null;
-        if ($bbReportedDays > 0 && count($pairedDispatchDays) === count($dispatchSourceDays) && $dispatchSourceDays) {
-            $summary['directDeparture'] = array_sum(array_map(
-                static fn (array $day): float => (float) $day['departPort'] - (float) $day['bat'],
-                $pairedDispatchDays
-            ));
+        if (is_numeric($summary['departPort'] ?? null) && is_numeric($summary['bat'] ?? null)) {
+            // Match the reference monthly roll-up: aggregate BA and BB over
+            // the selected period, then derive the direct route from BA - BB.
+            $summary['directDeparture'] = (float) $summary['departPort'] - (float) $summary['bat'];
         } elseif ($bbReportedDays === 0 && is_numeric($summary['direct'] ?? null)) {
             $summary['directDeparture'] = (float) $summary['direct'] - $openingDirectTransit + (float) $summary['portTransitSalesMT'];
         }
@@ -160,8 +156,7 @@ class PortMovementService
         }
         $summary['reportedDays']['directDeparture'] = count($pairedDispatchDays);
         $summary['reported']['directDeparture'] = is_numeric($summary['directDeparture'] ?? null)
-            && (float) $summary['directDeparture'] >= -0.001
-            && ($bbReportedDays === 0 || count($pairedDispatchDays) === count($dispatchSourceDays));
+            && (float) $summary['directDeparture'] >= -0.001;
         $revenue = 0;
         $priced = true;
         foreach ($days as $date=>$day) {
