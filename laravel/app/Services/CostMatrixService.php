@@ -94,8 +94,9 @@ class CostMatrixService
             $this->ensureRow($rows, $code, (string) ($entry['name'] ?? $entry['description'] ?? ''));
             $model = new GlEntry();
             $model->main_account = $code;
-            $model->costing_to = $entry['category'] ?? $entry['costing_to'] ?? 'Mining';
-            $model->valuation_to = null;
+            [$model->costing_to, $model->valuation_to] = $this->accrualAllocation(
+                (string) ($entry['category'] ?? $entry['costing_to'] ?? 'Mining')
+            );
             $this->allocate($rows[$code], $model, number_format((float) ($entry['amount_usd'] ?? $entry['amount'] ?? 0), 6, '.', ''));
         }
 
@@ -174,8 +175,6 @@ class CostMatrixService
 
         if (in_array($head, ['7', '8', '9'], true)) return 'expense';
 
-        if ($this->directExpenseField($costing) !== null) return 'expense';
-
         if (preg_replace('/[\s_-]+/', '', $costing) === 'directexpense') {
             if (str_contains($valuation, 'mining') || str_contains($valuation, 'pit')
                 || str_contains($valuation, 'haul') || str_contains($valuation, 'wash')
@@ -220,12 +219,6 @@ class CostMatrixService
             return;
         }
 
-        $directExpenseField = $this->directExpenseField($costing);
-        if ($directExpenseField !== null) {
-            $row[$directExpenseField] = bcadd($row[$directExpenseField], $amount, 6);
-            return;
-        }
-
         $isDirect = preg_replace('/[\s_-]+/', '', $costing) === 'directexpense';
         if ($isDirect) {
             if (str_contains($valuation, 'mining') || str_contains($valuation, 'pit')) $row['valMining'] = bcadd($row['valMining'], $amount, 6);
@@ -249,17 +242,19 @@ class CostMatrixService
         elseif (str_contains($costing, 'sell') || str_contains($costing, 'market') || str_contains($costing, 'mkt')) $row['costSelling'] = bcadd($row['costSelling'], $amount, 6);
     }
 
-    private function directExpenseField(string $costing): ?string
+    /** Normalize the accrual form's presentation labels to the reference GL dimensions. */
+    private function accrualAllocation(string $category): array
     {
-        $key = preg_replace('/[\s_-]+/', ' ', strtolower(trim($costing)));
-
-        return match ($key) {
-            'direct expense mining' => 'valMining',
-            'direct expense washing plant' => 'valWP',
-            'direct expense coal hauling' => 'valHauling',
-            'direct expense bp port' => 'valPort',
+        $key = preg_replace('/[\s_-]+/', ' ', strtolower(trim($category)));
+        $valuation = match ($key) {
+            'direct expense mining' => 'Mining',
+            'direct expense washing plant' => 'Washing Plant',
+            'direct expense coal hauling' => 'Coal Hauling',
+            'direct expense bp port' => 'BP PORT',
             default => null,
         };
+
+        return $valuation === null ? [$category, null] : ['Direct Expense', $valuation];
     }
 
     private function finish(array &$row): void

@@ -390,6 +390,15 @@ class InventoryValuationService
             $applyManualAdjustment('transitPort', 'before');
             $applyManualAdjustment('transitDirectPort', 'before');
             $availableSnapshots['transitDirectPort'] = ['qty'=>$qty['transitDirectPort'],'value'=>$amount['transitDirectPort']];
+            $directSales = (float) ($shipping['portTransitSalesMT'] ?? 0);
+            if ($directSales > 0) {
+                $rate = $qty['transitDirectPort'] > 0 ? $amount['transitDirectPort'] / $qty['transitDirectPort'] : 0.0;
+                $value = $directSales * $rate;
+                $qty['transitDirectPort'] -= $directSales; $amount['transitDirectPort'] -= $value;
+                $activity['transitDirectPort']['out'] += $directSales; $activity['transitDirectPort']['outValue'] += $value;
+                $shippingRows['transitDirectPort'][] = ['label'=>'Sales from BP Port transit','qtyMT'=>-$directSales,'valueUSD'=>-$value,'rateUSD'=>$rate,'type'=>'outflow','source'=>'sale'];
+                $availableSnapshots['transitDirectPort'] = ['qty'=>$qty['transitDirectPort'],'value'=>$amount['transitDirectPort']];
+            }
             $shippingRows['port'][] = ['label'=>'Barging Port · total departures','qtyMT'=>-$barging,'valueUSD'=>-$bargingValue,'rateUSD'=>$portRate,'type'=>'outflow','source'=>'transit'];
             foreach ([['transitPort','kunz','arriveIsp','Loaded ISP'],['kunz','transitKunz','departIsp','Barging ISP']] as [$from,$to,$key,$label]) {
                 if ($from === 'kunz') $applyManualAdjustment('kunz', 'before');
@@ -411,6 +420,14 @@ class InventoryValuationService
             }
             $applyManualAdjustment('transitPort', 'after');
             $applyManualAdjustment('transitKunz', 'before');
+            $ispTransitSales = (float) ($shipping['ispTransitSalesMT'] ?? 0);
+            if ($ispTransitSales > 0) {
+                $rate = $qty['transitKunz'] > 0 ? $amount['transitKunz'] / $qty['transitKunz'] : 0.0;
+                $value = $ispTransitSales * $rate;
+                $qty['transitKunz'] -= $ispTransitSales; $amount['transitKunz'] -= $value;
+                $activity['transitKunz']['out'] += $ispTransitSales; $activity['transitKunz']['outValue'] += $value;
+                $shippingRows['transitKunz'][] = ['label'=>'Sales from ISP transit','qtyMT'=>-$ispTransitSales,'valueUSD'=>-$value,'rateUSD'=>$rate,'type'=>'outflow','source'=>'sale'];
+            }
             $applyManualAdjustment('transitKunz', 'after');
             $applyManualAdjustment('transitDirectPort', 'after');
             $availableSnapshots['transitKunz'] = ['qty'=>$qty['transitKunz'],'value'=>$amount['transitKunz']];
@@ -492,6 +509,7 @@ class InventoryValuationService
         if ($loadingBuaWpMetric !== null && $buaArrivedWp > $buaLoadedWp + 0.001) $template['validationWarnings'][] = 'Hauling BUA to WP exceeds loading; transit balance is negative and requires reconciliation.';
         if ($buaArrivedPort > $buaLoadedPort + 0.001) $template['validationWarnings'][] = 'Hauling BUA to Port exceeds loading; transit balance is negative and requires reconciliation.';
         if ($wpArrivedPort > $wpLoadedPort + 0.001) $template['validationWarnings'][] = 'Hauling WP to Port exceeds loading; transit balance is negative and requires reconciliation.';
+        if (($shipping['unallocatedSalesMT'] ?? 0) > 0.001) $template['validationWarnings'][] = 'Sales could not be assigned unambiguously to BP Port or ISP transit; the quantity remains unreconciled and was not deducted from inventory.';
         if (abs($feed - $clean - $reject) > 0.001) $template['validationWarnings'][] = 'Coal Wash quantity does not reconcile: Feed differs from Clean Cooking plus Reject by '.number_format($feed - $clean - $reject, 3, '.', '').' MT.';
         if ($washedOut > (float) ($opening->get('washed')['endingQtyMT'] ?? 0) + $feed - $reject) $template['validationWarnings'][] = 'Washing Plant to Port loading exceeds Wash stock available for the period; negative stock is retained for reconciliation.';
         if ($template['validationWarnings']) $template['isProvisional'] = true;

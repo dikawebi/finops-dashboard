@@ -907,14 +907,23 @@ class GoogleSheetsProductionSync
             'ISP INVENTORY, COGP & COGS'=>'isp',
             'TOTAL COGS & INVENTORY CONTROL'=>'end',
         ];
-        foreach ($rows as $row) {
+        $sectionRowNumbers = ['allocation'=>[], 'bua'=>[], 'wash'=>[], 'port'=>[], 'isp'=>[]];
+        foreach ($rows as $sheetRowNumber => $row) {
             $label = trim((string) ($row[1] ?? ''));
             foreach ($sectionHeadings as $heading=>$target) if (mb_strtolower($label) === mb_strtolower($heading)) { $section = $target; break; }
-            if (array_key_exists($section, $sections)) $sections[$section][] = $row;
+            if (array_key_exists($section, $sections)) {
+                $sections[$section][] = $row;
+                $sectionRowNumbers[$section][] = $sheetRowNumber + 1;
+            }
         }
         $normalize = static fn (mixed $value): string => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $value)) ?? '');
-        $row = static function (string $area, string $label) use (&$sections, $normalize): array {
-            $matches = array_values(array_filter($sections[$area] ?? [], static fn (array $item): bool => $normalize($item[1] ?? '') === $normalize($label)));
+        $row = static function (string $area, string $label) use (&$sections, &$sectionRowNumbers, $normalize): array {
+            $matches = [];
+            foreach ($sections[$area] ?? [] as $index => $item) {
+                if ($normalize($item[1] ?? '') === $normalize($label)) {
+                    $matches[] = ['row'=>$item, 'sheetRow'=>$sectionRowNumbers[$area][$index] ?? null];
+                }
+            }
             if (count($matches) !== 1) throw new RuntimeException("WA COGP-COGS expected one '{$label}' row in {$area}, found ".count($matches).'.');
             return $matches[0];
         };
@@ -937,8 +946,8 @@ class GoogleSheetsProductionSync
         foreach ($definitions as $key=>[$area,$label]) $sourceRows[$key] = $row($area, $label);
         $openingBalances = [];
         foreach ([['bua','bua'],['wash','washed'],['port','port'],['isp','kunz']] as [$area,$id]) {
-            $qty = $this->number($row($area,'Opening qty')[2] ?? null);
-            $value = $this->number($row($area,'Opening amount')[2] ?? null);
+            $qty = $this->number($row($area,'Opening qty')['row'][2] ?? null);
+            $value = $this->number($row($area,'Opening amount')['row'][2] ?? null);
             if ($qty === null || $value === null) throw new RuntimeException("WA COGP-COGS opening balance is missing for {$area}.");
             $openingBalances[$id] = ['qtyMT'=>$qty,'valueUSD'=>$value];
         }
@@ -953,22 +962,28 @@ class GoogleSheetsProductionSync
             $column = $month + 1; // January is column C in WA COGP-COGS.
             $payload = ['openingBalances'=>$openingBalances];
             foreach ($sourceRows as $key=>$sourceRow) {
-                $value = $this->number($sourceRow[$column] ?? null);
+                $value = $this->number($sourceRow['row'][$column] ?? null);
                 $payload[$key] = $key === 'ispBalanceCostPerMT' ? $value : ($value ?? 0.0);
             }
             $payload['waCostBreakdown'] = $this->parseInternalWaCostBreakdown($dbRows, $period, $payload);
             $signal = ['coalGetting','buaToWP','buaToPort','wpToPort','portToIsp','portSales','ispSales','miningCostUSD','washActivityCostUSD','portLoadingCostUSD','overheadPoolUSD'];
-            $hasClosing = $this->number($expectedRows['bua']['qty'][$column] ?? null) !== null
-                && $this->number($expectedRows['bua']['value'][$column] ?? null) !== null;
+            $hasClosing = $this->number($expectedRows['bua']['qty']['row'][$column] ?? null) !== null
+                && $this->number($expectedRows['bua']['value']['row'][$column] ?? null) !== null;
             if (!array_filter($signal, static fn (string $key): bool => abs((float) $payload[$key]) > 1e-9) && !$hasClosing) continue;
             foreach ([['buaToWP','wpReceipt'],['buaToPort','portReceiptBua'],['wpToPort','portReceiptWp'],['portToIsp','ispReceipt']] as [$out,$in]) {
                 if (abs($payload[$out] - $payload[$in]) > 0.01) throw new RuntimeException("{$period}: WA COGP-COGS transfer {$out} does not reconcile with its receiving location.");
             }
             $payload['expectedClosing'] = [];
             foreach ($expectedRows as $id=>$closing) {
-                $qty = $this->number($closing['qty'][$column] ?? null);
-                $value = $this->number($closing['value'][$column] ?? null);
-                if ($qty === null || $value === null) throw new RuntimeException("{$period}: WA COGP-COGS closing balance is missing for {$id}.");
+                $qty = $this->number($closing['qty']['row'][$column] ?? null);
+                $value = $this->number($closing['value']['row'][$column] ?? null);
+                if ($qty === null || $value === null) {
+                    $columnLetter = chr(65 + $column);
+                    $missing = [];
+                    if ($qty === null) $missing[] = 'Ending qty '.$columnLetter.($closing['qty']['sheetRow'] ?? '?');
+                    if ($value === null) $missing[] = 'Ending amount '.$columnLetter.($closing['value']['sheetRow'] ?? '?');
+                    throw new RuntimeException("{$period}: WA COGP-COGS closing balance is missing for {$id} (".implode(', ', $missing).').');
+                }
                 $payload['expectedClosing'][$id] = ['qtyMT'=>$qty,'valueUSD'=>$value];
             }
             $allocated = $payload['overheadBuaUSD'] + $payload['overheadWashUSD'] + $payload['overheadPortUSD'] + $payload['overheadIspUSD'];
